@@ -19,6 +19,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
@@ -145,6 +146,6 @@ class StudentFinancialServiceTest {
     }
 
     private StudentFeignResponse response() {
-        return new StudentFeignResponse(studentId, "Student", 500.0, 15, true, transportId, driverId);
+        return new StudentFeignResponse(studentId, "Student", new BigDecimal("500.00"), 15, true, transportId, driverId);
     }
 }

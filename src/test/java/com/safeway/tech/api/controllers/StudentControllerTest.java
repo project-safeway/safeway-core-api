@@ -16,6 +16,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -87,7 +88,7 @@ class StudentControllerTest {
         UUID transportId = UUID.randomUUID();
         UUID driverId = UUID.randomUUID();
         when(studentFinancialService.findById(studentId)).thenReturn(new StudentFeignResponse(
-                studentId, "Student", 500.0, 15, true, transportId, driverId));
+                studentId, "Student", new BigDecimal("500.00"), 15, true, transportId, driverId));
 
         mockMvc.perform(get("/students/feign/{studentId}", studentId))
                 .andExpect(status().isOk())

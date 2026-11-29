@@ -11,6 +11,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Past;
 import jakarta.validation.constraints.Positive;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -22,7 +23,7 @@ public record StudentRequest(
         @Past LocalDate birthdate,
         Integer grade,
         String classroom,
-        @NotNull @Positive Double monthlyFee,
+        @NotNull @Positive BigDecimal monthlyFee,
         @NotNull @Min(1) @Max(31) Integer dueDate,
         @NotNull @NotEmpty @Valid List<GuardianRequest> guardian,
         @NotNull UUID schoolId

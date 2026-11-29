@@ -30,17 +30,27 @@ public class RateLimitFilter implements Filter {
     private final LinkedHashMap<String, BucketEntry> buckets = new LinkedHashMap<>(16, 0.75f, true);
     private final int maxBuckets;
     private final TimeMeter timeMeter;
+    private final boolean trustForwardHeaders;
 
     public RateLimitFilter() {
-        this(MAX_BUCKETS, TimeMeter.SYSTEM_NANOTIME);
+        this(MAX_BUCKETS, TimeMeter.SYSTEM_NANOTIME, false);
+    }
+
+    public RateLimitFilter(boolean trustForwardHeaders) {
+        this(MAX_BUCKETS, TimeMeter.SYSTEM_NANOTIME, trustForwardHeaders);
     }
 
     RateLimitFilter(int maxBuckets, TimeMeter timeMeter) {
+        this(maxBuckets, timeMeter, false);
+    }
+
+    RateLimitFilter(int maxBuckets, TimeMeter timeMeter, boolean trustForwardHeaders) {
         if (maxBuckets <= 0) {
             throw new IllegalArgumentException("maxBuckets must be positive");
         }
         this.maxBuckets = maxBuckets;
         this.timeMeter = Objects.requireNonNull(timeMeter);
+        this.trustForwardHeaders = trustForwardHeaders;
     }
 
     @Override
@@ -48,9 +58,9 @@ public class RateLimitFilter implements Filter {
         HttpServletRequest httpRequest = (HttpServletRequest) servletRequest;
         HttpServletResponse httpResponse = (HttpServletResponse) servletResponse;
 
-        String ip = httpRequest.getRemoteAddr();
+        String key = buildBucketKey(httpRequest);
 
-        if (tryConsume(ip)) {
+        if (tryConsume(key)) {
             chain.doFilter(servletRequest, servletResponse);
         } else {
             httpResponse.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
@@ -59,6 +69,39 @@ public class RateLimitFilter implements Filter {
                     "{\"error\": \"Too many requests. Please try again later.\"}"
             );
         }
+    }
+
+    private String buildBucketKey(HttpServletRequest request) {
+        String ip = resolveClientIp(request);
+        String uri = request.getRequestURI();
+        if (uri == null || uri.isBlank()) {
+            return ip;
+        }
+        return ip + "|" + normalizeRouteGroup(uri);
+    }
+
+    private String normalizeRouteGroup(String uri) {
+        if (uri.startsWith("/guardian-invitations/public/")) {
+            return "/guardian-invitations/public";
+        }
+        return uri;
+    }
+
+    String resolveClientIp(HttpServletRequest request) {
+        if (trustForwardHeaders) {
+            String forwardedFor = request.getHeader("X-Forwarded-For");
+            if (forwardedFor != null && !forwardedFor.isBlank()) {
+                String firstIp = forwardedFor.split(",")[0].trim();
+                if (!firstIp.isEmpty()) {
+                    return firstIp;
+                }
+            }
+            String realIp = request.getHeader("X-Real-IP");
+            if (realIp != null && !realIp.isBlank()) {
+                return realIp.trim();
+            }
+        }
+        return request.getRemoteAddr();
     }
 
     private synchronized boolean tryConsume(String ip) {

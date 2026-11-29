@@ -1,14 +1,12 @@
 package com.safeway.tech.auth.infrastructure.persistence;
 
 import com.safeway.tech.auth.core.port.PasswordResetTokenPort;
-import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.concurrent.ConcurrentHashMap;
 
-@Component
 public class InMemoryPasswordResetTokenAdapter implements PasswordResetTokenPort {
 
     private static final int MAX_ATTEMPTS = 5;

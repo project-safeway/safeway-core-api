@@ -11,11 +11,28 @@ import com.safeway.tech.auth.core.port.PasswordVerifierPort;
 import com.safeway.tech.auth.core.port.RegisterAuthUserPort;
 import com.safeway.tech.auth.core.port.TokenIssuerPort;
 import com.safeway.tech.auth.core.port.UpdateUserPasswordPort;
+import com.safeway.tech.auth.infrastructure.persistence.InMemoryPasswordResetTokenAdapter;
+import com.safeway.tech.auth.infrastructure.persistence.RedisPasswordResetTokenAdapter;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.data.redis.core.StringRedisTemplate;
 
 @Configuration
 public class AuthCoreConfig {
+
+    @Bean
+    @ConditionalOnBean(StringRedisTemplate.class)
+    public PasswordResetTokenPort redisPasswordResetTokenPort(StringRedisTemplate redisTemplate) {
+        return new RedisPasswordResetTokenAdapter(redisTemplate);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(PasswordResetTokenPort.class)
+    public PasswordResetTokenPort inMemoryPasswordResetTokenPort() {
+        return new InMemoryPasswordResetTokenAdapter();
+    }
 
     @Bean
     public LoginUseCase loginUseCase(

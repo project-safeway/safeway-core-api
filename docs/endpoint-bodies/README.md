@@ -120,8 +120,8 @@ nos fluxos que precisam de usuario/transporte.
   de ordem, cadastre e associe outra escola e inclua seu ID.
 - Presencas sao um objeto **UUID do aluno -> status**, nao uma lista.
   Os dois alunos precisam estar na rota, e a chamada deve estar `IN_PROGRESS`.
-- Em `otimizar.json`, **`intialLocation`** e o nome exato esperado pelo DTO
-  atual (nao corrigir para `initialLocation`). As coordenadas sao aproximadas
+- Em `otimizar.json`, **`initialLocation`** e o nome canonico do DTO
+  (a grafia legada `intialLocation` continua aceita via `@JsonAlias`). As coordenadas sao aproximadas
   do teatro e da escola, nao pontos de embarque certificados. Para um teste
   preciso, substitua-as por `address.latitude`/`address.longitude` retornados
   pela API. Esse exemplo usa somente o aluno 01 e a escola; o endpoint de

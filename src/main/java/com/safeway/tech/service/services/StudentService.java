@@ -20,7 +20,6 @@ import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -137,7 +136,7 @@ public class StudentService {
     })
     public void delete(UUID studentId) {
         Student student = findById(studentId);
-        student.setActive(false);
+        student.markDeleted();
         studentRepository.save(student);
         eventPublisher.publishStudentDeactivated(student, currentUserService.getCurrentUserId());
     }
@@ -152,7 +151,7 @@ public class StudentService {
     })
     public void deleteForCurrentTransport(UUID studentId) {
         Student student = findByIdForCurrentTransport(studentId);
-        student.setActive(false);
+        student.markDeleted();
         studentRepository.save(student);
         eventPublisher.publishStudentDeactivated(student, currentUserService.getCurrentUserId());
     }
@@ -209,8 +208,7 @@ public class StudentService {
         GuardianStudent link = guardianStudentRepository.findByGuardianIdAndStudentId(guardianId, studentId)
                 .filter(GuardianStudent::isActive)
                 .orElseThrow(() -> new EntityNotFoundException("Guardian link was not found"));
-        link.setActive(false);
-        link.setDeletedAt(Instant.now());
+        link.markDeleted();
         guardianStudentRepository.save(link);
     }
 
@@ -223,8 +221,7 @@ public class StudentService {
                     newLink.setStudent(student);
                     return newLink;
                 });
-        link.setActive(true);
-        link.setDeletedAt(null);
+        link.restore();
         guardianStudentRepository.save(link);
     }
 

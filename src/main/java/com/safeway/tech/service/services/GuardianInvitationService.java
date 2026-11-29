@@ -205,7 +205,7 @@ public class GuardianInvitationService {
             ensureContactMatches(invitation.getTargetEmail(), email, "email");
             linkGuardianToStudent(existingGuardian, student);
             if (!preRegistration.getId().equals(existingGuardian.getId())) {
-                preRegistration.setActive(false);
+                preRegistration.markDeleted();
                 guardianRepository.save(preRegistration);
             }
             invitation.setGuardian(existingGuardian);
@@ -312,7 +312,7 @@ public class GuardianInvitationService {
 
         User account = pendingGuardian.getUser();
         pendingGuardian.setUser(null);
-        pendingGuardian.setActive(false);
+        pendingGuardian.markDeleted();
         guardianRepository.saveAndFlush(pendingGuardian);
         candidate.setUser(account);
         candidate.setName(pendingGuardian.getName());

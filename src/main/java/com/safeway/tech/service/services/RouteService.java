@@ -61,7 +61,7 @@ public class RouteService {
     @Transactional
     public void deactivate(UUID id) {
         Route route = findById(id);
-        route.setActive(false);
+        route.markDeleted();
         routeRepository.save(route);
     }
 

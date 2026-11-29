@@ -110,9 +110,10 @@ public class GuardianService {
         return guardianRepository.save(guardian);
     }
 
+    @Transactional
     public void deactivate(UUID id) {
         Guardian guardian = findById(id);
-        guardian.setActive(false);
+        guardian.markDeleted();
         guardianRepository.save(guardian);
     }
 

@@ -47,7 +47,7 @@ class FlywayBaselineConfigurationTest {
 
         flyway.migrate();
 
-        assertEquals("1.0.4", flyway.info().current().getVersion().getVersion());
+        assertEquals("1.0.5", flyway.info().current().getVersion().getVersion());
 
         try (Connection connection = dataSource.getConnection();
                 Statement statement = connection.createStatement()) {
@@ -56,6 +56,12 @@ class FlywayBaselineConfigurationTest {
                             + "federal_unit, zip_code, type, principal) VALUES "
                             + "('11111111-1111-1111-1111-111111111111', TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, "
                             + "'Rua das Flores', 'S/N', 'Centro', 'São Paulo', 'SP', '01001-000', 'RESIDENTIAL', TRUE)");
+            statement.execute(
+                    "INSERT INTO outbox_events (id, aggregate_type, aggregate_id, event_type, exchange_name, "
+                            + "routing_key, payload, status, attempts, next_attempt_at, created_at) VALUES "
+                            + "('22222222-2222-2222-2222-222222222222', 'STUDENT', "
+                            + "'33333333-3333-3333-3333-333333333333', 'ALUNO_CRIADO', 'aluno.exchange', "
+                            + "'aluno.criado', '{}', 'PENDING', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
         }
     }
 }

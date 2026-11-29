@@ -56,7 +56,7 @@ public class AttendanceService {
     public Attendance updateAttendanceById(UUID attendanceId, AttendanceStatusEnum status) {
         Attendance attendance = findById(attendanceId);
         if (!AttendanceStatusEnum.IN_PROGRESS.equals(attendance.getStatus())) {
-            throw new RuntimeException("Attendance is not in progress");
+            throw new IllegalArgumentException("Attendance is not in progress");
         }
 
         attendance.setStatus(status);

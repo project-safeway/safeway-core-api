@@ -13,7 +13,7 @@ import lombok.Setter;
 @NoArgsConstructor
 public class Transport extends BaseEntity {
 
-    @Column(nullable = false, length = 7)
+    @Column(nullable = false, unique = true, length = 7)
     private String licensePlate;
     private String model;
     private Integer capacity;

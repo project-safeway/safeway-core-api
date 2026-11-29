@@ -35,7 +35,7 @@ public class AttendanceStudentService {
         Attendance attendance = attendanceService.findById(attendanceId);
 
         if (!AttendanceStatusEnum.IN_PROGRESS.equals(attendance.getStatus())) {
-            throw new RuntimeException("Attendance is not in progress");
+            throw new IllegalArgumentException("Attendance is not in progress");
         }
 
         Map<UUID, Student> studentsById = new java.util.HashMap<>();

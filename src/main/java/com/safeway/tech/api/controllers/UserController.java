@@ -45,7 +45,7 @@ public class UserController {
 
     @GetMapping("/feign/{userId}")
     public UserFeignResponse getUser(@PathVariable UUID userId) {
-        User user = userService.findById(userId);
+        User user = userService.findByIdForFeign(userId);
         return UserMapper.toFeignResponse(user);
     }
 }

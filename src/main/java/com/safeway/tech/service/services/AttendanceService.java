@@ -1,10 +1,17 @@
 package com.safeway.tech.service.services;
 
 import com.safeway.tech.domain.enums.AttendanceStatusEnum;
+import com.safeway.tech.domain.enums.PresenceStatusEnum;
 import com.safeway.tech.domain.models.Attendance;
+import com.safeway.tech.domain.models.AttendanceStudent;
 import com.safeway.tech.domain.models.Route;
+import com.safeway.tech.domain.models.Student;
+import com.safeway.tech.domain.models.StudentAbsence;
 import com.safeway.tech.infra.exception.EntityNotFoundException;
 import com.safeway.tech.repository.AttendanceRepository;
+import com.safeway.tech.repository.AttendanceStudentRepository;
+import com.safeway.tech.repository.RouteStudentRepository;
+import com.safeway.tech.repository.StudentAbsenceRepository;
 import com.safeway.tech.repository.specification.AttendanceSpecs;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -13,6 +20,8 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -22,6 +31,9 @@ public class AttendanceService {
 
     private final AttendanceRepository attendanceRepository;
     private final RouteService routeService;
+    private final RouteStudentRepository routeStudentRepository;
+    private final StudentAbsenceRepository studentAbsenceRepository;
+    private final AttendanceStudentRepository attendanceStudentRepository;
 
     public Attendance findById(UUID id) {
         Attendance attendance = attendanceRepository.findById(id)
@@ -50,7 +62,30 @@ public class AttendanceService {
 
         attendance = attendanceRepository.save(attendance);
 
+        preMarkReportedAbsences(route, attendance);
+
         return attendance;
+    }
+
+    private void preMarkReportedAbsences(Route route, Attendance attendance) {
+        List<Student> routeStudents = routeStudentRepository.findByRouteId(route.getId()).stream()
+                .filter(rs -> rs.isActive() && rs.getStudent() != null && rs.getStudent().isActive())
+                .map(rs -> rs.getStudent())
+                .toList();
+        if (routeStudents.isEmpty()) {
+            return;
+        }
+        List<UUID> studentIds = routeStudents.stream().map(Student::getId).toList();
+        List<StudentAbsence> todayAbsences = studentAbsenceRepository
+                .findByStudentIdInAndAbsenceDateAndActiveTrue(studentIds, LocalDate.now());
+        for (StudentAbsence absence : todayAbsences) {
+            AttendanceStudent record = new AttendanceStudent();
+            record.setAttendance(attendance);
+            record.setStudent(absence.getStudent());
+            record.setPresence(PresenceStatusEnum.ABSENT);
+            record.setDate(LocalDateTime.now());
+            attendanceStudentRepository.save(record);
+        }
     }
 
     public Attendance updateAttendanceById(UUID attendanceId, AttendanceStatusEnum status) {

@@ -36,4 +36,7 @@ public interface RouteStudentRepository extends JpaRepository<RouteStudent, UUID
 
     @Query("SELECT rs FROM RouteStudent rs WHERE rs.route = :route ORDER BY rs.boardingOrder ASC")
     List<RouteStudent> findByRouteOrderByBoardingOrderAsc(@Param("route") Route route);
+
+    @Query("SELECT rs FROM RouteStudent rs WHERE rs.student.id = :studentId AND rs.active = true AND rs.route.active = true")
+    List<RouteStudent> findActiveByStudentId(@Param("studentId") UUID studentId);
 }

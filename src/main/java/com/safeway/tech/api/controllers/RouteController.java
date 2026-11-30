@@ -1,5 +1,6 @@
 package com.safeway.tech.api.controllers;
 
+import com.safeway.tech.api.dto.guardianportal.StudentAbsenceResponse;
 import com.safeway.tech.api.dto.route.RouteRequest;
 import com.safeway.tech.api.dto.route.RouteResponse;
 import com.safeway.tech.api.dto.route.RouteSchoolRequest;
@@ -9,12 +10,14 @@ import com.safeway.tech.api.dto.route.RouteUpdateRequest;
 import com.safeway.tech.api.dto.route.StudentWithAddress;
 import com.safeway.tech.domain.models.Route;
 import com.safeway.tech.service.mappers.RouteMapper;
+import com.safeway.tech.service.services.GuardianPortalService;
 import com.safeway.tech.service.services.RouteSchoolService;
 import com.safeway.tech.service.services.RouteService;
 import com.safeway.tech.service.services.RouteStudentService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.apache.coyote.BadRequestException;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -25,8 +28,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -38,6 +43,7 @@ public class RouteController {
     private final RouteService routeService;
     private final RouteStudentService routeStudentService;
     private final RouteSchoolService routeSchoolService;
+    private final GuardianPortalService guardianPortalService;
 
     @PostMapping
     public ResponseEntity<RouteResponse> create(
@@ -72,6 +78,13 @@ public class RouteController {
     @GetMapping("/{id}/stops")
     public ResponseEntity<List<RouteStopResponse>> findStops(@PathVariable UUID id) {
         return ResponseEntity.ok(routeService.findStops(id));
+    }
+
+    @GetMapping("/{id}/absences")
+    public ResponseEntity<List<StudentAbsenceResponse>> findAbsences(
+            @PathVariable UUID id,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return ResponseEntity.ok(guardianPortalService.listRouteAbsencesForDate(id, date));
     }
 
     @PutMapping("/{id}")

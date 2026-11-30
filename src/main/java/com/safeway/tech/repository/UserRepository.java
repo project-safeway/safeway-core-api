@@ -1,5 +1,6 @@
 package com.safeway.tech.repository;
 
+import com.safeway.tech.domain.enums.UserRole;
 import com.safeway.tech.domain.models.User;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -17,4 +18,6 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     boolean existsByEmail(@Param("email") String email);
 
     boolean existsByEmailAndIdNot(String email, UUID id);
+
+    Optional<User> findFirstByTransportIdAndRoleAndActiveTrue(UUID transportId, UserRole role);
 }

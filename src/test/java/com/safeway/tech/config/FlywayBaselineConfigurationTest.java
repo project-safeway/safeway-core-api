@@ -47,7 +47,7 @@ class FlywayBaselineConfigurationTest {
 
         flyway.migrate();
 
-        assertEquals("1.0.7", flyway.info().current().getVersion().getVersion());
+        assertEquals("1.0.8", flyway.info().current().getVersion().getVersion());
 
         try (Connection connection = dataSource.getConnection();
                 Statement statement = connection.createStatement()) {

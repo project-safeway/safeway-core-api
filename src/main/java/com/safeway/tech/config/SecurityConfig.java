@@ -90,6 +90,7 @@ public class SecurityConfig {
                             "/auth/token/service"
                     ).permitAll()
                             .requestMatchers("/guardian-invitations/public/**").permitAll()
+                            .requestMatchers("/guardian-portal/**").hasRole("GUARDIAN")
                             .requestMatchers("/students/ativos").hasAnyRole("DRIVER", "SERVICE")
                             .requestMatchers(
                                     "/transports/**",

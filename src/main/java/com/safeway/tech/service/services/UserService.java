@@ -77,6 +77,11 @@ public class UserService {
         user.setPrimaryPhoneNumber(request.primaryPhoneNumber());
         user.setSecondaryPhoneNumber(request.secondaryPhoneNumber());
 
+        if (request.pixKey() != null) {
+            String trimmedPixKey = request.pixKey().trim();
+            user.setPixKey(trimmedPixKey.isEmpty() ? null : trimmedPixKey);
+        }
+
         if (request.transport() != null) {
             Transport transport = user.getTransport() != null ? user.getTransport() : new Transport();
             boolean licensePlateInUse = transportRepository.findByLicensePlate(request.transport().licensePlate())

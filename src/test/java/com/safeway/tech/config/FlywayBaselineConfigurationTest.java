@@ -47,10 +47,16 @@ class FlywayBaselineConfigurationTest {
 
         flyway.migrate();
 
-        assertEquals("1.0.5", flyway.info().current().getVersion().getVersion());
+        assertEquals("1.0.6", flyway.info().current().getVersion().getVersion());
 
         try (Connection connection = dataSource.getConnection();
                 Statement statement = connection.createStatement()) {
+            statement.execute(
+                    "INSERT INTO users (id, active, created_at, updated_at, name, email, password_hash, role, "
+                            + "primary_phone_number, pix_key) VALUES "
+                            + "('00000000-0000-0000-0000-000000000001', TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, "
+                            + "'Motorista Teste', 'motorista@safeway.com', 'hash', 'DRIVER', '11999999999', "
+                            + "'motorista@safeway.com')");
             statement.execute(
                     "INSERT INTO addresses (id, active, created_at, updated_at, street, number, neighborhood, city, "
                             + "federal_unit, zip_code, type, principal) VALUES "

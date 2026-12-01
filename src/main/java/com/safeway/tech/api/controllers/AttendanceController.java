@@ -1,5 +1,6 @@
 package com.safeway.tech.api.controllers;
 
+import com.safeway.tech.api.dto.attendance.AttendanceLocationRequest;
 import com.safeway.tech.api.dto.attendance.AttendanceResponse;
 import com.safeway.tech.domain.enums.AttendanceStatusEnum;
 import com.safeway.tech.domain.enums.PresenceStatusEnum;
@@ -7,6 +8,7 @@ import com.safeway.tech.domain.models.Attendance;
 import com.safeway.tech.service.mappers.AttendanceMapper;
 import com.safeway.tech.service.services.AttendanceService;
 import com.safeway.tech.service.services.AttendanceStudentService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -32,6 +34,14 @@ public class AttendanceController {
             @PathVariable UUID attendanceId,
             @RequestBody Map<UUID, PresenceStatusEnum> presences) {
         attendanceStudentService.registerAttendance(presences, attendanceId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{attendanceId}/location")
+    public ResponseEntity<Void> updateLiveLocation(
+            @PathVariable UUID attendanceId,
+            @Valid @RequestBody AttendanceLocationRequest request) {
+        attendanceService.updateLiveLocation(attendanceId, request);
         return ResponseEntity.noContent().build();
     }
 

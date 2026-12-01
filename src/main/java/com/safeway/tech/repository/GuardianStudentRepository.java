@@ -37,11 +37,14 @@ public interface GuardianStudentRepository extends JpaRepository<GuardianStudent
             @Param("studentId") UUID studentId);
 
     @Query("SELECT link FROM GuardianStudent link "
+            + "JOIN FETCH link.guardian g "
+            + "LEFT JOIN FETCH g.address "
             + "JOIN FETCH link.student s "
-            + "LEFT JOIN FETCH s.school "
+            + "LEFT JOIN FETCH s.school sc "
+            + "LEFT JOIN FETCH sc.address "
             + "LEFT JOIN FETCH s.transport "
-            + "WHERE link.guardian.user.id = :userId "
-            + "AND link.active = true AND link.guardian.active = true AND s.active = true "
+            + "WHERE g.user.id = :userId "
+            + "AND link.active = true AND g.active = true AND s.active = true "
             + "ORDER BY s.name ASC")
     List<GuardianStudent> findActiveLinksByGuardianUserId(@Param("userId") UUID userId);
 

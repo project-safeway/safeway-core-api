@@ -1,6 +1,7 @@
 package com.safeway.tech.api.dto.guardianportal;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -22,6 +23,11 @@ public record GuardianStudentSummaryResponse(
         LocalDateTime todayUpdatedAt,
         boolean todayAbsenceReported,
         UUID todayAbsenceId,
-        String todayAbsenceReason
+        String todayAbsenceReason,
+        Double vanLatitude,
+        Double vanLongitude,
+        Integer vanDistanceMeters,
+        Integer vanEtaMinutes,
+        Instant vanUpdatedAt
 ) {
 }

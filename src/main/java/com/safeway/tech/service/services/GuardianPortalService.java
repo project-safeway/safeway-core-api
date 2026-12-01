@@ -6,7 +6,9 @@ import com.safeway.tech.api.dto.guardianportal.StudentAbsenceRequest;
 import com.safeway.tech.api.dto.guardianportal.StudentAbsenceResponse;
 import com.safeway.tech.domain.enums.AttendanceStatusEnum;
 import com.safeway.tech.domain.enums.PresenceStatusEnum;
+import com.safeway.tech.domain.enums.RouteTypeEnum;
 import com.safeway.tech.domain.enums.UserRole;
+import com.safeway.tech.domain.models.Address;
 import com.safeway.tech.domain.models.Attendance;
 import com.safeway.tech.domain.models.AttendanceStudent;
 import com.safeway.tech.domain.models.GuardianStudent;
@@ -16,6 +18,8 @@ import com.safeway.tech.domain.models.StudentAbsence;
 import com.safeway.tech.domain.models.Transport;
 import com.safeway.tech.domain.models.User;
 import com.safeway.tech.infra.exception.EntityNotFoundException;
+import com.safeway.tech.infra.location.VehicleLocationSnapshot;
+import com.safeway.tech.infra.location.VehicleLocationStore;
 import com.safeway.tech.repository.AttendanceRepository;
 import com.safeway.tech.repository.AttendanceStudentRepository;
 import com.safeway.tech.repository.GuardianStudentRepository;
@@ -39,6 +43,13 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class GuardianPortalService {
 
+    private static final double EARTH_RADIUS_METERS = 6_371_000.0;
+    private static final double URBAN_ROAD_FACTOR = 1.3;
+    private static final double DEFAULT_SPEED_KMH = 25.0;
+    private static final double MIN_LIVE_SPEED_KMH = 8.0;
+    private static final double MIN_EFFECTIVE_SPEED_KMH = 15.0;
+    private static final double MAX_EFFECTIVE_SPEED_KMH = 60.0;
+
     private final CurrentUserService currentUserService;
     private final UserService userService;
     private final RouteService routeService;
@@ -49,6 +60,7 @@ public class GuardianPortalService {
     private final StudentAbsenceRepository studentAbsenceRepository;
     private final UserRepository userRepository;
     private final PushNotificationService pushNotificationService;
+    private final VehicleLocationStore vehicleLocationStore;
 
     @Transactional(readOnly = true)
     public List<GuardianStudentSummaryResponse> listMyStudents() {
@@ -69,22 +81,18 @@ public class GuardianPortalService {
 
         Map<UUID, User> driverByTransport = new HashMap<>();
         return links.stream()
-                .map(link -> toStudentSummary(link.getStudent(), startOfDay, todayAbsences, driverByTransport))
+                .map(link -> toStudentSummary(link, startOfDay, todayAbsences, driverByTransport))
                 .toList();
     }
 
     private GuardianStudentSummaryResponse toStudentSummary(
-            Student student,
+            GuardianStudent link,
             LocalDateTime startOfDay,
             Map<UUID, StudentAbsence> todayAbsences,
             Map<UUID, User> driverByTransport) {
+        Student student = link.getStudent();
         Transport transport = student.getTransport();
-        User driver = transport != null
-                ? driverByTransport.computeIfAbsent(transport.getId(), tid ->
-                        userRepository.findFirstByTransportIdAndRoleAndActiveTrue(tid, UserRole.DRIVER)
-                                .orElse(null))
-                : null;
-
+        User driver = resolveDriver(transport, driverByTransport);
         List<AttendanceStudent> todayRecords =
                 attendanceStudentRepository.findByStudentIdSinceOrderByDateDesc(student.getId(), startOfDay);
         AttendanceStudent latestToday = todayRecords.isEmpty() ? null : todayRecords.get(0);
@@ -99,27 +107,101 @@ public class GuardianPortalService {
         String routeName = latestToday != null && latestToday.getAttendance().getRoute() != null
                 ? latestToday.getAttendance().getRoute().getName()
                 : null;
+        RouteTypeEnum routeType = latestToday != null && latestToday.getAttendance().getRoute() != null
+                ? latestToday.getAttendance().getRoute().getRouteType()
+                : null;
+
+        LiveEtaInfo liveEta = computeLiveEta(link, transport, todayStatus, routeType);
 
         return new GuardianStudentSummaryResponse(
-                student.getId(),
-                student.getName(),
+                student.getId(), student.getName(),
                 student.getSchool() != null ? student.getSchool().getName() : null,
-                student.getClassroom(),
-                student.getMonthlyFee(),
-                student.getDueDate(),
+                student.getClassroom(), student.getMonthlyFee(), student.getDueDate(),
                 driver != null ? driver.getName() : null,
                 driver != null ? driver.getPrimaryPhoneNumber() : null,
                 driver != null ? driver.getPixKey() : null,
                 transport != null ? transport.getModel() : null,
                 transport != null ? transport.getLicensePlate() : null,
-                todayStatus,
-                attendanceStatus,
-                routeName,
+                todayStatus, attendanceStatus, routeName,
                 latestToday != null ? latestToday.getDate() : null,
                 todayAbsence != null,
                 todayAbsence != null ? todayAbsence.getId() : null,
-                todayAbsence != null ? todayAbsence.getReason() : null
+                todayAbsence != null ? todayAbsence.getReason() : null,
+                liveEta.latitude(), liveEta.longitude(),
+                liveEta.distanceMeters(), liveEta.etaMinutes(), liveEta.updatedAt()
         );
+    }
+
+    private User resolveDriver(Transport transport, Map<UUID, User> driverByTransport) {
+        if (transport == null) {
+            return null;
+        }
+        return driverByTransport.computeIfAbsent(transport.getId(), tid ->
+                userRepository.findFirstByTransportIdAndRoleAndActiveTrue(tid, UserRole.DRIVER)
+                        .orElse(null));
+    }
+
+    private LiveEtaInfo computeLiveEta(
+            GuardianStudent link,
+            Transport transport,
+            String todayStatus,
+            RouteTypeEnum routeType) {
+        if (transport == null
+                || PresenceStatusEnum.DELIVERED.name().equals(todayStatus)
+                || PresenceStatusEnum.ABSENT.name().equals(todayStatus)) {
+            return LiveEtaInfo.EMPTY;
+        }
+        VehicleLocationSnapshot snapshot = vehicleLocationStore.findByTransportId(transport.getId()).orElse(null);
+        if (snapshot == null) {
+            return LiveEtaInfo.EMPTY;
+        }
+
+        Address target = resolveEtaTargetAddress(link, todayStatus, routeType);
+        Integer distanceMeters = null;
+        Integer etaMinutes = null;
+        if (target != null && target.getLatitude() != null && target.getLongitude() != null) {
+            double rawMeters = haversineMeters(
+                    snapshot.latitude(), snapshot.longitude(),
+                    target.getLatitude().doubleValue(), target.getLongitude().doubleValue());
+            double roadMeters = rawMeters * URBAN_ROAD_FACTOR;
+            distanceMeters = (int) Math.round(roadMeters);
+            double speedKmh = snapshot.speedKmh() != null && snapshot.speedKmh() >= MIN_LIVE_SPEED_KMH
+                    ? Math.min(MAX_EFFECTIVE_SPEED_KMH, Math.max(MIN_EFFECTIVE_SPEED_KMH, snapshot.speedKmh()))
+                    : DEFAULT_SPEED_KMH;
+            etaMinutes = Math.max(1, (int) Math.round(((roadMeters / 1000.0) / speedKmh) * 60.0));
+        }
+
+        return new LiveEtaInfo(
+                snapshot.latitude(), snapshot.longitude(), distanceMeters, etaMinutes, snapshot.updatedAt());
+    }
+
+    private Address resolveEtaTargetAddress(GuardianStudent link, String todayStatus, RouteTypeEnum routeType) {
+        boolean goingToSchool = PresenceStatusEnum.PRESENT.name().equals(todayStatus)
+                && routeType != RouteTypeEnum.FROM_SCHOOL;
+        if (goingToSchool && link.getStudent().getSchool() != null) {
+            return link.getStudent().getSchool().getAddress();
+        }
+        return link.getGuardian() != null ? link.getGuardian().getAddress() : null;
+    }
+
+    static double haversineMeters(double lat1, double lon1, double lat2, double lon2) {
+        double dLat = Math.toRadians(lat2 - lat1);
+        double dLon = Math.toRadians(lon2 - lon1);
+        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+                + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
+                * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        double c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        return EARTH_RADIUS_METERS * c;
+    }
+
+    private record LiveEtaInfo(
+            Double latitude,
+            Double longitude,
+            Integer distanceMeters,
+            Integer etaMinutes,
+            java.time.Instant updatedAt
+    ) {
+        static final LiveEtaInfo EMPTY = new LiveEtaInfo(null, null, null, null, null);
     }
 
     @Transactional(readOnly = true)

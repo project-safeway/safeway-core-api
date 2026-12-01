@@ -5,7 +5,9 @@ import com.safeway.tech.api.dto.guardianportal.StudentAbsenceRequest;
 import com.safeway.tech.api.dto.guardianportal.StudentAbsenceResponse;
 import com.safeway.tech.domain.enums.AttendanceStatusEnum;
 import com.safeway.tech.domain.enums.PresenceStatusEnum;
+import com.safeway.tech.domain.enums.RouteTypeEnum;
 import com.safeway.tech.domain.enums.UserRole;
+import com.safeway.tech.domain.models.Address;
 import com.safeway.tech.domain.models.Attendance;
 import com.safeway.tech.domain.models.AttendanceStudent;
 import com.safeway.tech.domain.models.Guardian;
@@ -18,6 +20,8 @@ import com.safeway.tech.domain.models.StudentAbsence;
 import com.safeway.tech.domain.models.Transport;
 import com.safeway.tech.domain.models.User;
 import com.safeway.tech.infra.exception.EntityNotFoundException;
+import com.safeway.tech.infra.location.VehicleLocationSnapshot;
+import com.safeway.tech.infra.location.VehicleLocationStore;
 import com.safeway.tech.repository.AttendanceRepository;
 import com.safeway.tech.repository.AttendanceStudentRepository;
 import com.safeway.tech.repository.GuardianStudentRepository;
@@ -32,6 +36,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -70,6 +75,8 @@ class GuardianPortalServiceTest {
     private UserRepository userRepository;
     @Mock
     private PushNotificationService pushNotificationService;
+    @Mock
+    private VehicleLocationStore vehicleLocationStore;
     @InjectMocks
     private GuardianPortalService service;
 
@@ -88,6 +95,12 @@ class GuardianPortalServiceTest {
         Route route = new Route();
         route.setId(UUID.randomUUID());
         route.setName("Manhã Ida");
+        route.setRouteType(RouteTypeEnum.TO_SCHOOL);
+
+        Address schoolAddr = new Address();
+        schoolAddr.setLatitude(new BigDecimal("-23.561414"));
+        schoolAddr.setLongitude(new BigDecimal("-46.655881"));
+        student.getSchool().setAddress(schoolAddr);
 
         Attendance attendance = new Attendance();
         attendance.setId(UUID.randomUUID());
@@ -100,6 +113,9 @@ class GuardianPortalServiceTest {
         record.setPresence(PresenceStatusEnum.PRESENT);
         record.setDate(LocalDateTime.now());
 
+        VehicleLocationSnapshot vanPos = new VehicleLocationSnapshot(
+                attendance.getId(), -23.550520, -46.633308, 30.0, Instant.now());
+
         when(currentUserService.getCurrentUserId()).thenReturn(guardianUserId);
         when(guardianStudentRepository.findActiveLinksByGuardianUserId(guardianUserId)).thenReturn(List.of(link));
         when(studentAbsenceRepository.findByStudentIdInAndAbsenceDateAndActiveTrue(
@@ -108,6 +124,7 @@ class GuardianPortalServiceTest {
                 .thenReturn(Optional.of(driver));
         when(attendanceStudentRepository.findByStudentIdSinceOrderByDateDesc(eq(student.getId()), any()))
                 .thenReturn(List.of(record));
+        when(vehicleLocationStore.findByTransportId(transport.getId())).thenReturn(Optional.of(vanPos));
 
         List<GuardianStudentSummaryResponse> result = service.listMyStudents();
 
@@ -118,6 +135,9 @@ class GuardianPortalServiceTest {
         assertEquals("Carlos Motorista", item.driverName());
         assertEquals("carlos@pix.com", item.driverPixKey());
         assertFalse(item.todayAbsenceReported());
+        assertEquals(-23.550520, item.vanLatitude());
+        assertTrue(item.vanDistanceMeters() != null && item.vanDistanceMeters() > 2000);
+        assertTrue(item.vanEtaMinutes() != null && item.vanEtaMinutes() >= 4);
     }
 
     @Test

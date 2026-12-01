@@ -7,7 +7,9 @@ public record LoginResult(
         long expiresIn,
         String username,
         UUID userId,
-        UUID transportId
+        UUID transportId,
+        String refreshToken,
+        long refreshExpiresIn
 ) {
 }
 

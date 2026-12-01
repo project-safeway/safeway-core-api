@@ -2,12 +2,14 @@ package com.safeway.tech.auth.infrastructure.config;
 
 import com.safeway.tech.auth.core.application.LoginUseCase;
 import com.safeway.tech.auth.core.application.PasswordResetUseCase;
+import com.safeway.tech.auth.core.application.RefreshSessionUseCase;
 import com.safeway.tech.auth.core.application.RegisterUserUseCase;
 import com.safeway.tech.auth.core.port.LoadAuthUserPort;
 import com.safeway.tech.auth.core.port.PasswordHasherPort;
 import com.safeway.tech.auth.core.port.PasswordResetNotifierPort;
 import com.safeway.tech.auth.core.port.PasswordResetTokenPort;
 import com.safeway.tech.auth.core.port.PasswordVerifierPort;
+import com.safeway.tech.auth.core.port.RefreshTokenPort;
 import com.safeway.tech.auth.core.port.RegisterAuthUserPort;
 import com.safeway.tech.auth.core.port.TokenIssuerPort;
 import com.safeway.tech.auth.core.port.UpdateUserPasswordPort;
@@ -38,9 +40,19 @@ public class AuthCoreConfig {
     public LoginUseCase loginUseCase(
             LoadAuthUserPort loadAuthUserPort,
             PasswordVerifierPort passwordVerifierPort,
+            TokenIssuerPort tokenIssuerPort,
+            RefreshTokenPort refreshTokenPort
+    ) {
+        return new LoginUseCase(loadAuthUserPort, passwordVerifierPort, tokenIssuerPort, refreshTokenPort);
+    }
+
+    @Bean
+    public RefreshSessionUseCase refreshSessionUseCase(
+            RefreshTokenPort refreshTokenPort,
+            LoadAuthUserPort loadAuthUserPort,
             TokenIssuerPort tokenIssuerPort
     ) {
-        return new LoginUseCase(loadAuthUserPort, passwordVerifierPort, tokenIssuerPort);
+        return new RefreshSessionUseCase(refreshTokenPort, loadAuthUserPort, tokenIssuerPort);
     }
 
     @Bean

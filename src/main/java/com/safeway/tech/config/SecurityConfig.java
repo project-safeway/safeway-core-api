@@ -79,11 +79,15 @@ public class SecurityConfig {
 
                     auth.requestMatchers(
                             "/auth/v2/login",
+                            "/auth/v2/refresh",
+                            "/auth/v2/logout",
                             "/auth/v2/register",
                             "/auth/v2/forgot-password",
                             "/auth/v2/reset-password",
                             "/auth/v2/token/service",
                             "/auth/login",
+                            "/auth/refresh",
+                            "/auth/logout",
                             "/auth/register",
                             "/auth/forgot-password",
                             "/auth/reset-password",

@@ -44,4 +44,11 @@ public interface GuardianStudentRepository extends JpaRepository<GuardianStudent
             + "AND link.active = true AND link.guardian.active = true AND s.active = true "
             + "ORDER BY s.name ASC")
     List<GuardianStudent> findActiveLinksByGuardianUserId(@Param("userId") UUID userId);
+
+    @Query("SELECT DISTINCT g.user.id FROM GuardianStudent link "
+            + "JOIN link.guardian g "
+            + "WHERE link.student.id = :studentId "
+            + "AND link.active = true AND g.active = true "
+            + "AND g.user IS NOT NULL AND g.user.active = true")
+    List<UUID> findActiveGuardianUserIdsByStudentId(@Param("studentId") UUID studentId);
 }

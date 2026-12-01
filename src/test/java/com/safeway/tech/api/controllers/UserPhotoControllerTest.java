@@ -4,6 +4,7 @@ import com.safeway.tech.domain.models.User;
 import com.safeway.tech.domain.models.UserPhoto;
 import com.safeway.tech.infra.exception.EntityNotFoundException;
 import com.safeway.tech.infra.exception.handler.GlobalExceptionHandler;
+import com.safeway.tech.service.services.PushNotificationService;
 import com.safeway.tech.service.services.UserPhotoService;
 import com.safeway.tech.service.services.UserService;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,12 +38,15 @@ class UserPhotoControllerTest {
     private UserPhotoService photoService;
     @Mock
     private UserService userService;
+    @Mock
+    private PushNotificationService pushNotificationService;
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
         mockMvc = MockMvcBuilders.standaloneSetup(
-                        new UserPhotoController(photoService), new UserController(userService, photoService))
+                        new UserPhotoController(photoService),
+                        new UserController(userService, photoService, pushNotificationService))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }

@@ -48,6 +48,7 @@ public class GuardianPortalService {
     private final RouteStudentRepository routeStudentRepository;
     private final StudentAbsenceRepository studentAbsenceRepository;
     private final UserRepository userRepository;
+    private final PushNotificationService pushNotificationService;
 
     @Transactional(readOnly = true)
     public List<GuardianStudentSummaryResponse> listMyStudents() {
@@ -175,6 +176,7 @@ public class GuardianPortalService {
 
         if (request.absenceDate().equals(today)) {
             markAbsentInActiveAttendances(student);
+            pushNotificationService.notifyDriverStudentAbsenceToday(student, saved);
         }
 
         return toAbsenceResponse(saved);

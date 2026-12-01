@@ -68,6 +68,8 @@ class GuardianPortalServiceTest {
     private StudentAbsenceRepository studentAbsenceRepository;
     @Mock
     private UserRepository userRepository;
+    @Mock
+    private PushNotificationService pushNotificationService;
     @InjectMocks
     private GuardianPortalService service;
 
@@ -165,6 +167,7 @@ class GuardianPortalServiceTest {
         ArgumentCaptor<AttendanceStudent> captor = ArgumentCaptor.forClass(AttendanceStudent.class);
         verify(attendanceStudentRepository).save(captor.capture());
         assertEquals(PresenceStatusEnum.ABSENT, captor.getValue().getPresence());
+        verify(pushNotificationService).notifyDriverStudentAbsenceToday(eq(student), any(StudentAbsence.class));
     }
 
     @Test

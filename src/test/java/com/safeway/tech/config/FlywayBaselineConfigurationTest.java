@@ -47,7 +47,7 @@ class FlywayBaselineConfigurationTest {
 
         flyway.migrate();
 
-        assertEquals("1.0.8", flyway.info().current().getVersion().getVersion());
+        assertEquals("1.0.9", flyway.info().current().getVersion().getVersion());
 
         try (Connection connection = dataSource.getConnection();
                 Statement statement = connection.createStatement()) {
@@ -57,6 +57,10 @@ class FlywayBaselineConfigurationTest {
                             + "('00000000-0000-0000-0000-000000000001', TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, "
                             + "'Motorista Teste', 'motorista@safeway.com', 'hash', 'DRIVER', '11999999999', "
                             + "'motorista@safeway.com')");
+            statement.execute(
+                    "INSERT INTO user_push_tokens (id, active, created_at, updated_at, user_id, token, platform) VALUES "
+                            + "('44444444-4444-4444-4444-444444444444', TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, "
+                            + "'00000000-0000-0000-0000-000000000001', 'ExponentPushToken[test-token]', 'android')");
             statement.execute(
                     "INSERT INTO addresses (id, active, created_at, updated_at, street, number, neighborhood, city, "
                             + "federal_unit, zip_code, type, principal) VALUES "

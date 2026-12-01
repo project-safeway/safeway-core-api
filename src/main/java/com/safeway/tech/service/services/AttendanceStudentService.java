@@ -2,6 +2,7 @@ package com.safeway.tech.service.services;
 
 import com.safeway.tech.domain.enums.AttendanceStatusEnum;
 import com.safeway.tech.domain.enums.PresenceStatusEnum;
+import com.safeway.tech.domain.enums.RouteTypeEnum;
 import com.safeway.tech.domain.models.Attendance;
 import com.safeway.tech.domain.models.AttendanceStudent;
 import com.safeway.tech.domain.models.Student;
@@ -24,6 +25,7 @@ public class AttendanceStudentService {
     private final StudentService studentService;
     private final AttendanceService attendanceService;
     private final RouteStudentRepository routeStudentRepository;
+    private final PushNotificationService pushNotificationService;
 
     @Transactional(readOnly = true)
     public List<AttendanceStudent> findByAttendanceId(UUID attendanceId) {
@@ -52,6 +54,7 @@ public class AttendanceStudentService {
             studentsById.put(studentId, student);
         }
 
+        RouteTypeEnum routeType = attendance.getRoute() != null ? attendance.getRoute().getRouteType() : null;
         for (Map.Entry<UUID, PresenceStatusEnum> entry : presences.entrySet()) {
             Student student = studentsById.get(entry.getKey());
 
@@ -64,10 +67,12 @@ public class AttendanceStudentService {
                         return newAttendanceStudent;
                     });
 
+            PresenceStatusEnum previousStatus = attendanceStudent.getPresence();
             attendanceStudent.setPresence(entry.getValue());
             attendanceStudent.setDate(LocalDateTime.now());
 
             attendanceStudentRepository.save(attendanceStudent);
+            pushNotificationService.notifyPresenceChanged(student, previousStatus, entry.getValue(), routeType);
         }
     }
 

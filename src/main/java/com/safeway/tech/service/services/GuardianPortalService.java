@@ -67,51 +67,58 @@ public class GuardianPortalService {
         }
 
         Map<UUID, User> driverByTransport = new HashMap<>();
-        return links.stream().map(link -> {
-            Student student = link.getStudent();
-            Transport transport = student.getTransport();
-            User driver = transport != null
-                    ? driverByTransport.computeIfAbsent(transport.getId(), tid ->
-                            userRepository.findFirstByTransportIdAndRoleAndActiveTrue(tid, UserRole.DRIVER)
-                                    .orElse(null))
-                    : null;
+        return links.stream()
+                .map(link -> toStudentSummary(link.getStudent(), startOfDay, todayAbsences, driverByTransport))
+                .toList();
+    }
 
-            List<AttendanceStudent> todayRecords =
-                    attendanceStudentRepository.findByStudentIdSinceOrderByDateDesc(student.getId(), startOfDay);
-            AttendanceStudent latestToday = todayRecords.isEmpty() ? null : todayRecords.get(0);
-            StudentAbsence todayAbsence = todayAbsences.get(student.getId());
+    private GuardianStudentSummaryResponse toStudentSummary(
+            Student student,
+            LocalDateTime startOfDay,
+            Map<UUID, StudentAbsence> todayAbsences,
+            Map<UUID, User> driverByTransport) {
+        Transport transport = student.getTransport();
+        User driver = transport != null
+                ? driverByTransport.computeIfAbsent(transport.getId(), tid ->
+                        userRepository.findFirstByTransportIdAndRoleAndActiveTrue(tid, UserRole.DRIVER)
+                                .orElse(null))
+                : null;
 
-            String todayStatus = latestToday != null
-                    ? latestToday.getPresence().name()
-                    : (todayAbsence != null ? PresenceStatusEnum.ABSENT.name() : "WAITING");
-            String attendanceStatus = latestToday != null && latestToday.getAttendance().getStatus() != null
-                    ? latestToday.getAttendance().getStatus().name()
-                    : null;
-            String routeName = latestToday != null && latestToday.getAttendance().getRoute() != null
-                    ? latestToday.getAttendance().getRoute().getName()
-                    : null;
+        List<AttendanceStudent> todayRecords =
+                attendanceStudentRepository.findByStudentIdSinceOrderByDateDesc(student.getId(), startOfDay);
+        AttendanceStudent latestToday = todayRecords.isEmpty() ? null : todayRecords.get(0);
+        StudentAbsence todayAbsence = todayAbsences.get(student.getId());
 
-            return new GuardianStudentSummaryResponse(
-                    student.getId(),
-                    student.getName(),
-                    student.getSchool() != null ? student.getSchool().getName() : null,
-                    student.getClassroom(),
-                    student.getMonthlyFee(),
-                    student.getDueDate(),
-                    driver != null ? driver.getName() : null,
-                    driver != null ? driver.getPrimaryPhoneNumber() : null,
-                    driver != null ? driver.getPixKey() : null,
-                    transport != null ? transport.getModel() : null,
-                    transport != null ? transport.getLicensePlate() : null,
-                    todayStatus,
-                    attendanceStatus,
-                    routeName,
-                    latestToday != null ? latestToday.getDate() : null,
-                    todayAbsence != null,
-                    todayAbsence != null ? todayAbsence.getId() : null,
-                    todayAbsence != null ? todayAbsence.getReason() : null
-            );
-        }).toList();
+        String todayStatus = latestToday != null
+                ? latestToday.getPresence().name()
+                : (todayAbsence != null ? PresenceStatusEnum.ABSENT.name() : "WAITING");
+        String attendanceStatus = latestToday != null && latestToday.getAttendance().getStatus() != null
+                ? latestToday.getAttendance().getStatus().name()
+                : null;
+        String routeName = latestToday != null && latestToday.getAttendance().getRoute() != null
+                ? latestToday.getAttendance().getRoute().getName()
+                : null;
+
+        return new GuardianStudentSummaryResponse(
+                student.getId(),
+                student.getName(),
+                student.getSchool() != null ? student.getSchool().getName() : null,
+                student.getClassroom(),
+                student.getMonthlyFee(),
+                student.getDueDate(),
+                driver != null ? driver.getName() : null,
+                driver != null ? driver.getPrimaryPhoneNumber() : null,
+                driver != null ? driver.getPixKey() : null,
+                transport != null ? transport.getModel() : null,
+                transport != null ? transport.getLicensePlate() : null,
+                todayStatus,
+                attendanceStatus,
+                routeName,
+                latestToday != null ? latestToday.getDate() : null,
+                todayAbsence != null,
+                todayAbsence != null ? todayAbsence.getId() : null,
+                todayAbsence != null ? todayAbsence.getReason() : null
+        );
     }
 
     @Transactional(readOnly = true)

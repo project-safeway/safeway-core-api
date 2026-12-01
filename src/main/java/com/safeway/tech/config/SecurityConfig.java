@@ -50,7 +50,10 @@ public class SecurityConfig {
     @Value("${safeway.docs.public:false}")
     private boolean publicDocsEnabled;
 
-    @Value("${safeway.cors.allowed-origins:http://localhost:5173,http://localhost:4173,http://localhost:3000}")
+    @Value("${safeway.cors.allowed-origins:"
+            + "http://localhost:5173,http://localhost:4173,http://localhost:3000,"
+            + "http://localhost:8081,http://localhost:8082,http://localhost:8083,http://localhost:19006,"
+            + "http://127.0.0.1:8081,http://127.0.0.1:8082,http://127.0.0.1:19006}")
     private List<String> allowedOrigins;
 
     private InputStream loadInputStream(String location) throws IOException {

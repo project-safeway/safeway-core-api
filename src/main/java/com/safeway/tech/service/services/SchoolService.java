@@ -61,7 +61,7 @@ public class SchoolService {
     @Transactional
     public void delete(UUID schoolId) {
         School school = findById(schoolId);
-        school.setActive(false);
+        school.markDeleted();
         schoolRepository.save(school);
     }
 

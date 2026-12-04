@@ -7,6 +7,8 @@ public record AuthResponseV2(
         Long expiresIn,
         String username,
         UUID userId,
-        UUID transportId
+        UUID transportId,
+        String refreshToken,
+        Long refreshExpiresIn
 ) {
 }

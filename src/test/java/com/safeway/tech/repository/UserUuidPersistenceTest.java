@@ -39,6 +39,7 @@ class UserUuidPersistenceTest {
                         role ENUM('ADMIN', 'DRIVER', 'GUARDIAN') NOT NULL,
                         primary_phone_number CHAR(15) NOT NULL,
                         secondary_phone_number CHAR(15),
+                        pix_key VARCHAR(140),
                         transport_id CHAR(36) REFERENCES transports(id)
                     )
                     """);

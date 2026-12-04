@@ -35,6 +35,7 @@ public class RouteStudentService {
     private final RouteRepository routeRepository;
     private final StudentService studentService;
     private final GuardianRepository guardianRepository;
+    private final GuardianService guardianService;
     private final CurrentUserService currentUserService;
 
     @Transactional
@@ -153,11 +154,22 @@ public class RouteStudentService {
     public List<RouteStopResponse> findStops(UUID routeId) {
         UUID transportId = currentUserService.getCurrentTransportId();
 
-        return routeStudentRepository.findByRouteId(routeId).stream()
+        List<RouteStudent> activeLinks = routeStudentRepository.findByRouteId(routeId).stream()
                 .filter(routeStudent -> routeStudent.isActive() && routeStudent.getStudent().isActive())
+                .toList();
+
+        List<UUID> studentIds = activeLinks.stream()
+                .map(routeStudent -> routeStudent.getStudent().getId())
+                .distinct()
+                .toList();
+
+        Map<UUID, List<Guardian>> guardiansByStudent =
+                guardianService.listByStudentIdsForTransport(studentIds, transportId);
+
+        return activeLinks.stream()
                 .map(routeStudent -> {
-                    List<Guardian> guardians = guardianRepository.findByStudentIdAndTransportId(
-                            routeStudent.getStudent().getId(), transportId);
+                    List<Guardian> guardians = guardiansByStudent.getOrDefault(
+                            routeStudent.getStudent().getId(), List.of());
                     Guardian guardian = guardians.stream()
                             .filter(candidate -> candidate.getAddress() != null
                                     && candidate.getAddress().getId().equals(routeStudent.getAddress().getId()))

@@ -1,9 +1,11 @@
 package com.safeway.tech.service.services;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.UUID;
 
@@ -12,8 +14,8 @@ public class CurrentUserService {
 
     public UUID getCurrentUserId() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null) {
-            throw new IllegalStateException("User is not authenticated");
+        if (auth == null || !auth.isAuthenticated()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User is not authenticated");
         }
         Object principal = auth.getPrincipal();
         if (principal instanceof Jwt jwt) {
@@ -27,8 +29,8 @@ public class CurrentUserService {
 
     public UUID getCurrentTransportId() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null) {
-            throw new IllegalStateException("User is not authenticated");
+        if (auth == null || !auth.isAuthenticated()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User is not authenticated");
         }
 
         Object principal = auth.getPrincipal();
@@ -37,12 +39,13 @@ public class CurrentUserService {
             Object transportClaim = jwt.getClaim("transport");
 
             if (transportClaim == null) {
-                throw new IllegalStateException("Claim 'transport' was not found in the token");
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Claim 'transport' was not found in the token");
             }
 
             return UUID.fromString(transportClaim.toString());
         }
 
-        throw new IllegalStateException("JWT token was not found in the authentication principal");
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "JWT token was not found in the authentication principal");
     }
 }
+

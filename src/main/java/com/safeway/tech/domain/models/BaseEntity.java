@@ -48,4 +48,14 @@ public abstract class BaseEntity implements Serializable {
 
     @Column(name = "deleted_at")
     private Instant deletedAt;
+
+    public void markDeleted() {
+        this.active = false;
+        this.deletedAt = Instant.now();
+    }
+
+    public void restore() {
+        this.active = true;
+        this.deletedAt = null;
+    }
 }

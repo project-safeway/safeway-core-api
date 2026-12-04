@@ -12,7 +12,7 @@ O `safeway-core-api` nasceu como monolito único (login, alunos, rotas, financei
 
 ## 4. Padrões de acesso a dados
 
-### 4.1. `ChamadaSpecs` (Specification pattern) — mantido
+### 4.1. `AttendanceSpecs` (Specification pattern) — mantido
 
 **Por quê**: a tela de chamada precisa suportar múltiplos filtros combináveis e simultâneos. Specification é o padrão correto para esse caso — evita explosão de métodos de repository por combinação de filtro ou lógica condicional acumulada no service.
 
@@ -49,10 +49,10 @@ Com o pivot do projeto para múltiplos motoristas, qualquer endpoint que retorne
 **Regra obrigatória**: o escopo (`transporteId`) nunca é recebido como parâmetro da requisição — é sempre derivado do usuário autenticado via `CurrentUserService`. Receber esse valor do cliente permite manipulação e quebra o isolamento entre motoristas, o que é crítico por envolver dados de menores (LGPD).
 
 ```java
-@GetMapping("/alunos")
-public List<AlunoResponse> listar() {
-    Long transporteId = currentUserService.getTransporteId(); // do token, não da request
-    return alunoService.listarPorTransporte(transporteId);
+@GetMapping("/students")
+public List<StudentResponse> findAll() {
+    UUID transportId = currentUserService.getCurrentTransportId(); // derivado do JWT, nunca da request
+    return studentService.findAllForCurrentTransport();
 }
 ```
 
@@ -72,14 +72,14 @@ Há três formas de entrada:
 
 Telefone e e-mail servem para localizar um possível pré-cadastro, não como prova de identidade nem como autorização para criar vínculos automaticamente. A migration inicial não estabelece unicidade para esses campos; portanto, duplicidades precisam ser tratadas como correspondências ambíguas, não resolvidas escolhendo um registro arbitrariamente. A validação do contato e as regras de aprovação devem ser definidas no fluxo de cadastro.
 
-O modelo relacional permite que um responsável tenha vários alunos e que um aluno tenha vários responsáveis (`guardian_students`). A tabela `guardian_invitations` representa o processo de convite/cadastro, não o responsável. Seus tipos `GENERIC` e `STUDENT_SPECIFIC` e o status `PENDING` sustentam esses fluxos; a migration inicial é a referência para a intenção original do schema.
-
-**Estado conhecido da implementação**: esses fluxos ainda não estão implementados de ponta a ponta. O cadastro atual de aluno cria registros de responsável imediatamente e não implementa aprovação, conclusão por convite ou vínculo manual. `GuardianRequest` também não contempla todos os dados de pré-cadastro descritos na migration.
+O modelo relacional permite que um responsável tenha vários alunos e que um aluno tenha vários responsáveis (`guardian_students`). A tabela `guardian_invitations` representa o processo de convite/cadastro, não o responsável. Seus tipos `GENERIC` e `STUDENT_SPECIFIC` e os status `PENDING`, `AWAITING_APPROVAL`, `COMPLETED`, `EXPIRED` e `CANCELLED` sustentam esses fluxos (detalhes da implementação em vigor na Seção 12).
 ---
 
-## 9. Confiabilidade de integrações e rotas
+## 9. Confiabilidade de integrações, estado distribuído e rotas
 
-Eventos de aluno são publicados no RabbitMQ durante a transação que grava o aluno. Falhas síncronas na publicação devem propagar para que a transação do banco não seja confirmada sem o envio tentado. Isso não torna a gravação no banco e a entrega no broker atomicamente garantidas; uma garantia mais forte exige outbox ou mecanismo equivalente e, portanto, mudança de schema que deve ser discutida antes.
+Eventos de aluno seguem o padrão **Transactional Outbox** (`V1.0.5__create_outbox_events.sql` → `outbox_events`): `EventPublisher` persiste o evento JSON na mesma transação `@Transactional` que grava o aluno, sem bloquear cadastro/edição caso o RabbitMQ esteja indisponível. O `OutboxEventRelay` + `OutboxEventScheduler` despacham os eventos pendentes em lotes com `PESSIMISTIC_WRITE` + `SKIP LOCKED` (seguro para múltiplas réplicas), backoff exponencial em falhas e retenção/limpeza periódica de eventos `SENT`.
+
+Estado efêmero sensível a múltiplas réplicas (códigos de recuperação de senha em `RedisPasswordResetTokenAdapter` e contadores de rate limit em `RedisRateLimitStore` via script Lua atômico) é armazenado no **Redis**, com fallback automático em memória quando o Redis está desabilitado ou temporariamente indisponível.
 
 A otimização de rotas não deve inventar coordenadas ou métricas quando a resposta do provedor estiver incompleta ou inválida: falhar explicitamente evita devolver uma rota aparentemente válida com dados artificiais.
 

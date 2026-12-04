@@ -125,6 +125,41 @@ class RateLimitFilterTest {
         assertEquals(2, countAccepted(requests));
     }
 
+    @Test
+    void respectsForwardedHeadersOnlyWhenExplicitlyTrusted() {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setRemoteAddr("10.0.0.1");
+        req.addHeader("X-Forwarded-For", "203.0.113.5, 10.0.0.1");
+
+        RateLimitFilter untrusted = new RateLimitFilter(10, timeMeter, false);
+        RateLimitFilter trusted = new RateLimitFilter(10, timeMeter, true);
+
+        assertEquals("10.0.0.1", untrusted.resolveClientIp(req));
+        assertEquals("203.0.113.5", trusted.resolveClientIp(req));
+    }
+
+    @Test
+    void groupsPublicInvitationTokensTogetherAndIsolatesDifferentEndpoints() throws Exception {
+        RateLimitFilter routeFilter = new RateLimitFilter(10, timeMeter, false);
+
+        for (int i = 0; i < 5; i++) {
+            assertTrue(requestWithUri(routeFilter, "client", "/guardian-invitations/public/tok-" + i));
+        }
+        assertFalse(requestWithUri(routeFilter, "client", "/guardian-invitations/public/tok-other"));
+
+        // Exhausting public invitations does not block forgot-password for the same IP.
+        assertTrue(requestWithUri(routeFilter, "client", "/auth/forgot-password"));
+    }
+
+    private boolean requestWithUri(RateLimitFilter targetFilter, String ip, String uri) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRemoteAddr(ip);
+        request.setRequestURI(uri);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        targetFilter.doFilter(request, response, (req, res) -> res.getWriter().write("accepted"));
+        return response.getStatus() == 200;
+    }
+
     private long countAccepted(List<Callable<Boolean>> requests) throws Exception {
         try (var executor = Executors.newFixedThreadPool(8)) {
             long accepted = 0;

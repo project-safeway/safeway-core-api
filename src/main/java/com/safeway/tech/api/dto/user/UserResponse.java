@@ -12,6 +12,7 @@ public record UserResponse(
         String secondaryPhoneNumber,
         TransportResponse transport,
         String role,
-        boolean hasProfilePhoto
+        boolean hasProfilePhoto,
+        String pixKey
 ) {
 }

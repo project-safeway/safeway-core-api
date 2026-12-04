@@ -37,6 +37,9 @@ public class User extends BaseEntity {
     @Column(name = "secondary_phone_number", length = 15)
     private String secondaryPhoneNumber;
 
+    @Column(name = "pix_key", length = 140)
+    private String pixKey;
+
     @OneToOne
     @JoinColumn(name = "transport_id")
     private Transport transport;

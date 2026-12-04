@@ -1,0 +1,2 @@
+ALTER TABLE users
+    ADD COLUMN pix_key VARCHAR(140) NULL;

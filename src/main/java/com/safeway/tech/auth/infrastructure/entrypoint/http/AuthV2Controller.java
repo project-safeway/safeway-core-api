@@ -4,12 +4,14 @@ import com.safeway.tech.auth.core.application.LoginCommand;
 import com.safeway.tech.auth.core.application.LoginResult;
 import com.safeway.tech.auth.core.application.LoginUseCase;
 import com.safeway.tech.auth.core.application.PasswordResetUseCase;
+import com.safeway.tech.auth.core.application.RefreshSessionUseCase;
 import com.safeway.tech.auth.core.application.RegisterTransportCommand;
 import com.safeway.tech.auth.core.application.RegisterUserCommand;
 import com.safeway.tech.auth.core.application.RegisterUserUseCase;
 import com.safeway.tech.auth.infrastructure.entrypoint.dto.AuthResponseV2;
 import com.safeway.tech.auth.infrastructure.entrypoint.dto.ForgotPasswordRequestV2;
 import com.safeway.tech.auth.infrastructure.entrypoint.dto.LoginRequestV2;
+import com.safeway.tech.auth.infrastructure.entrypoint.dto.RefreshTokenRequestV2;
 import com.safeway.tech.auth.infrastructure.entrypoint.dto.RegisterRequestV2;
 import com.safeway.tech.auth.infrastructure.entrypoint.dto.ResetPasswordRequestV2;
 import com.safeway.tech.auth.infrastructure.entrypoint.dto.ServiceTokenRequestV2;
@@ -32,6 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthV2Controller {
 
     private final LoginUseCase loginUseCase;
+    private final RefreshSessionUseCase refreshSessionUseCase;
     private final RegisterUserUseCase registerUserUseCase;
     private final PasswordResetUseCase passwordResetUseCase;
     private final ServiceJwtTokenIssuer serviceJwtTokenIssuer;
@@ -63,16 +66,31 @@ public class AuthV2Controller {
     @PostMapping("/login")
     public ResponseEntity<AuthResponseV2> login(@Valid @RequestBody LoginRequestV2 request) {
         LoginResult result = loginUseCase.execute(new LoginCommand(request.email(), request.password()));
+        return ResponseEntity.ok(toAuthResponse(result));
+    }
 
-        AuthResponseV2 response = new AuthResponseV2(
+    @PostMapping("/refresh")
+    public ResponseEntity<AuthResponseV2> refresh(@Valid @RequestBody RefreshTokenRequestV2 request) {
+        LoginResult result = refreshSessionUseCase.refresh(request.refreshToken());
+        return ResponseEntity.ok(toAuthResponse(result));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(@Valid @RequestBody RefreshTokenRequestV2 request) {
+        refreshSessionUseCase.logout(request.refreshToken());
+        return ResponseEntity.noContent().build();
+    }
+
+    private AuthResponseV2 toAuthResponse(LoginResult result) {
+        return new AuthResponseV2(
                 result.accessToken(),
                 result.expiresIn(),
                 result.username(),
                 result.userId(),
-                result.transportId()
+                result.transportId(),
+                result.refreshToken(),
+                result.refreshExpiresIn()
         );
-
-        return ResponseEntity.ok(response);
     }
 
     @PostMapping("/forgot-password")

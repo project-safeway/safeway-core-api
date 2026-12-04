@@ -182,8 +182,8 @@ public class GoogleOptimizationAdapter implements IOptimizerService {
         }
         Vehicle vehicle = request.vehicle();
         if (vehicle == null || vehicle.id() == null || vehicle.id().isBlank()
-                || vehicle.intialLocation() == null || vehicle.finalLocation() == null
-                || !isValidCoordinate(vehicle.intialLocation().lat(), vehicle.intialLocation().lng())
+                || vehicle.initialLocation() == null || vehicle.finalLocation() == null
+                || !isValidCoordinate(vehicle.initialLocation().lat(), vehicle.initialLocation().lng())
                 || !isValidCoordinate(vehicle.finalLocation().lat(), vehicle.finalLocation().lng())) {
             throw new IllegalArgumentException("A vehicle with valid start and end coordinates is required");
         }

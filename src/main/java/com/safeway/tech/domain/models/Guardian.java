@@ -15,7 +15,7 @@ import lombok.Setter;
 @NoArgsConstructor
 public class Guardian extends BaseEntity {
 
-    @Column(nullable = false, length = 45)
+    @Column(nullable = false, length = 100)
     private String name;
 
     @Column(name = "primary_phone_number", nullable = false, length = 15)

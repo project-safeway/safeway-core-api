@@ -33,6 +33,9 @@ public class JwtTokenIssuerAdapter implements TokenIssuerPort {
                 .issuedAt(now)
                 .expiresAt(now.plusSeconds(EXPIRES_IN_SECONDS))
                 .claim("role", authUser.role());
+        if (authUser.name() != null && !authUser.name().isBlank()) {
+            claimsBuilder.claim("nomeUsuario", authUser.name());
+        }
         if (authUser.transportId() != null) {
             claimsBuilder.claim("transport", authUser.transportId().toString());
         }

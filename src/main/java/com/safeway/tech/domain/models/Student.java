@@ -11,6 +11,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 @Entity
@@ -32,8 +33,8 @@ public class Student extends BaseEntity {
     @Column(length = 20)
     private String classroom;
 
-    @Column(name = "monthly_fee", nullable = false)
-    private Double monthlyFee;
+    @Column(name = "monthly_fee", nullable = false, precision = 10, scale = 2)
+    private BigDecimal monthlyFee;
 
     @Min(1)
     @Max(31)

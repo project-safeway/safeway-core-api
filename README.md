@@ -1,51 +1,50 @@
 # 🚐 SafeWay — Backend
 
-**SafeWay** é uma API REST desenvolvida em **Java 21 com Spring Boot 3.5** para auxiliar motoristas e gestores de
-transporte escolar no controle diário de suas atividades.  
-O sistema oferece funcionalidades de chamada de alunos, gestão financeira (mensalidades, pagamentos e despesas),
-otimização de rotas com Google Maps, e muito mais.
+**SafeWay** é a API REST principal desenvolvida em **Java 21 com Spring Boot 3.5** para auxiliar motoristas de transporte escolar no controle diário de suas atividades.
+O sistema oferece gestão de alunos, escolas, responsáveis, convites, chamadas (presenças), itinerários, otimização de rotas com Google Maps e publicação de eventos de alunos para o microserviço financeiro (`safeway-financial-api`).
 
 ---
 
 ## ✨ Funcionalidades
 
-| Módulo           | Descrição                                                       |
-|------------------|-----------------------------------------------------------------|
-| **Autenticação** | Registro e login com JWT (RSA). Roles: `ADMIN` e `COMMON`       |
-| **Alunos**       | CRUD de alunos vinculados a escolas e transportes               |
-| **Escolas**      | Cadastro de escolas com endereço e nível de ensino              |
-| **Responsáveis** | Gestão de responsáveis dos alunos                               |
-| **Chamada**      | Controle de presença dos alunos no embarque/desembarque         |
-| **Itinerários**  | Criação de itinerários com alunos e escolas associados          |
-| **Rotas**        | Otimização de rotas via Google Maps / Route Optimization API    |
-| **Transportes**  | Cadastro de veículos (modelo, placa, capacidade)                |
-| **Endereços**    | Gerenciamento de endereços com geocodificação                   |
-| **Financeiro**   | Mensalidades, pagamentos de funcionários e controle de despesas |
-| **Usuários**     | Gestão de contas e perfis de acesso                             |
+| Módulo           | Descrição                                                                       |
+|------------------|---------------------------------------------------------------------------------|
+| **Autenticação** | Registro, login, recuperação de senha (Redis + SMTP) e tokens S2S com JWT RSA. Roles: `DRIVER`, `GUARDIAN`, `ADMIN` (e `SERVICE` para chamadas S2S) |
+| **Alunos**       | CRUD de alunos vinculados a escolas e transportes (`monthlyFee` em `BigDecimal`) |
+| **Escolas**      | Cadastro de escolas com endereço geocodificado e nível de ensino                |
+| **Responsáveis** | Gestão de responsáveis e convites (`GENERIC` e `STUDENT_SPECIFIC`)              |
+| **Chamada**      | Controle diário de presença (`PRESENT`, `ABSENT`, `DELIVERED`)                  |
+| **Itinerários**  | Criação de itinerários com alunos e escolas associados                          |
+| **Rotas**        | Otimização de rotas via Google Maps / Route Optimization API                    |
+| **Transportes**  | Cadastro de veículos (modelo, placa única, capacidade)                          |
+| **Endereços**    | Gerenciamento de endereços com geocodificação                                   |
+| **Usuários**     | Gestão de contas, foto de perfil e contratos Feign para o financeiro            |
 
 ---
 
 ## 🏗 Arquitetura
 
-O projeto segue uma arquitetura em camadas:
+O projeto combina Clean Architecture no módulo `auth/` e arquitetura em camadas no domínio operacional:
 
 ```
 src/main/java/com/safeway/tech/
 ├── api/
 │   ├── controllers/    # REST Controllers
-│   └── dto/            # Data Transfer Objects (request/response)
-├── client/             # Clients externos (Google Optimization, Feign)
-├── config/             # Configurações (Security, Swagger, CORS, Google)
+│   └── dto/            # Data Transfer Objects (records)
+├── auth/               # Módulo de autenticação (core/application, port, infrastructure)
+├── client/             # GoogleOptimizationClient
+├── config/             # Security, RateLimit (Redis + fallback), RedisCache, Flyway, Swagger, CORS
 ├── domain/
-│   ├── models/         # Entidades JPA
-│   └── enums/          # Enumerações (NivelEnsino, StatusChamada, UserRole...)
+│   ├── models/         # Entidades JPA (estendem BaseEntity com UUID CHAR(36) e soft-delete)
+│   └── enums/          # Enumerações (UserRole, AttendanceStatusEnum, InvitationStatusEnum...)
 ├── infra/
-│   ├── exception/      # Tratamento global de exceções
-│   └── messaging/      # RabbitMQ (config, publishers, events)
-├── repository/         # Spring Data JPA Repositories + Specifications
+│   ├── config/         # SchedulingConfig
+│   ├── exception/      # Tratamento global de exceções (400/401/403/404/500)
+│   └── messaging/      # RabbitMQ + Transactional Outbox (outbox_events, relay, scheduler)
+├── repository/         # Spring Data JPA Repositories + AttendanceSpecs
 └── service/
-    ├── services/       # Interfaces de serviço
-    ├── implementations/# Implementações dos serviços
+    ├── services/       # Serviços de domínio
+    ├── implementations/# Implementações auxiliares
     └── mappers/        # Conversores entidade ↔ DTO
 ```
 
@@ -103,12 +102,15 @@ execucao e lista dos endpoints sem body estao em
 Os exemplos usam enderecos reais de Sao Caetano do Sul/SP e dados pessoais
 ficticios; substitua os placeholders pelos IDs retornados pela sua instancia.
 
-### Autenticação (`/auth`) — acesso público
+### Autenticação (`/auth` e `/auth/v2`) — acesso público (com Rate Limit distribuído no Redis)
 
-| Método | Rota             | Descrição                    |
-|--------|------------------|------------------------------|
-| `POST` | `/auth/register` | Registrar novo usuário       |
-| `POST` | `/auth/login`    | Autenticar e obter token JWT |
+| Método | Rota                    | Descrição                                      |
+|--------|-------------------------|------------------------------------------------|
+| `POST` | `/auth/register`        | Registrar novo motorista e transporte          |
+| `POST` | `/auth/login`           | Autenticar e obter token JWT RS256             |
+| `POST` | `/auth/forgot-password` | Enviar código de recuperação (6 dígitos, SMTP) |
+| `POST` | `/auth/reset-password`  | Validar código e redefinir senha               |
+| `POST` | `/auth/token/service`   | Emitir JWT de serviço S2S (`tokenType=service`)|
 
 **Exemplo — Registro:**
 
@@ -169,8 +171,11 @@ para reutilizar um cadastro existente em outro aluno, use o `PUT` acima.
 
 ### Principais tabelas
 
-`users` · `students` · `schools` · `addresses` · `transports` · `guardians` · `chamadas` ·
-`routes` · `mensalidades_aluno` · `pagamentos`
+`users` · `user_photos` · `transports` · `addresses` · `schools` · `students` · `guardians` ·
+`guardian_students` · `guardian_invitations` · `routes` · `route_students` · `route_schools` ·
+`attendances` · `attendance_students` · `outbox_events`
+
+*(Mensalidades e pagamentos vivem no banco próprio do microserviço `safeway-financial-api`.)*
 
 ### UUIDs no H2 e MySQL
 
@@ -187,9 +192,9 @@ registros existentes; a mudanca de mapeamento nao repara IDs antigos.
 
 ---
 
-## 🐇 Mensageria (RabbitMQ)
+## 🐇 Mensageria (RabbitMQ + Transactional Outbox)
 
-O sistema utiliza **RabbitMQ** para eventos assíncronos relacionados a alunos:
+O sistema utiliza **RabbitMQ** com o padrão **Transactional Outbox** (`outbox_events`) para eventos assíncronos de alunos: o `EventPublisher` grava o payload JSON na mesma transação `@Transactional` de `StudentService`, e o `OutboxEventRelay`/`OutboxEventScheduler` despacham assincronamente com `SKIP LOCKED`, backoff exponencial e limpeza periódica de eventos enviados.
 
 | Exchange         | Routing Key        | Evento           |
 |------------------|--------------------|------------------|

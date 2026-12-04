@@ -4,6 +4,7 @@ import com.safeway.tech.api.dto.guardian.GuardianResponse;
 import com.safeway.tech.api.dto.student.StudentFeignResponse;
 import com.safeway.tech.api.dto.student.StudentRequest;
 import com.safeway.tech.api.dto.student.StudentResponse;
+import com.safeway.tech.domain.models.Guardian;
 import com.safeway.tech.domain.models.Student;
 import com.safeway.tech.service.mappers.GuardianMapper;
 import com.safeway.tech.service.mappers.StudentMapper;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -45,8 +47,13 @@ public class StudentController {
 
     @GetMapping
     public ResponseEntity<List<StudentResponse>> findAll() {
-        List<StudentResponse> response = studentService.findAllForCurrentTransport().stream()
-                .map(this::toResponse)
+        List<Student> students = studentService.findAllForCurrentTransport();
+        List<UUID> studentIds = students.stream().map(Student::getId).toList();
+        Map<UUID, List<Guardian>> guardiansByStudent = guardianService.listByStudentIds(studentIds);
+        List<StudentResponse> response = students.stream()
+                .map(student -> StudentMapper.toResponse(
+                        student,
+                        guardiansByStudent.getOrDefault(student.getId(), List.of())))
                 .toList();
         return ResponseEntity.ok(response);
     }

@@ -11,6 +11,7 @@ public record UserProfileRequest(
         @NotBlank @Email String email,
         @NotBlank @Size(max = 15) String primaryPhoneNumber,
         @Size(max = 15) String secondaryPhoneNumber,
-        @Valid TransportRequest transport
+        @Valid TransportRequest transport,
+        @Size(max = 140) String pixKey
 ) {
 }

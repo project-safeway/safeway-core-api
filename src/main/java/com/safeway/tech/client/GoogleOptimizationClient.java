@@ -118,7 +118,7 @@ public class GoogleOptimizationClient {
         Vehicle v = request.vehicle();
         ObjectNode vehicle = mapper.createObjectNode();
         vehicle.put("label", v.id());
-        vehicle.set("startLocation", createLocation(v.intialLocation()));
+        vehicle.set("startLocation", createLocation(v.initialLocation()));
         vehicle.set("endLocation", createLocation(v.finalLocation()));
         vehicles.add(vehicle);
         model.set("vehicles", vehicles);

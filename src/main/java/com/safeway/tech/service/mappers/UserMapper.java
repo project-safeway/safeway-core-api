@@ -15,7 +15,8 @@ public class UserMapper {
                 user.getSecondaryPhoneNumber(),
                 user.getTransport() != null ? TransportMapper.toResponse(user.getTransport()) : null,
                 user.getRole() != null ? user.getRole().name() : null,
-                hasProfilePhoto
+                hasProfilePhoto,
+                user.getPixKey()
         );
     }
 

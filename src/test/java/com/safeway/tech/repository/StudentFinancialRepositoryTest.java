@@ -14,6 +14,7 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
 import org.springframework.test.context.ActiveProfiles;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
@@ -86,7 +87,7 @@ class StudentFinancialRepositoryTest {
         Student student = new Student();
         student.setName("Student");
         student.setProfessor("Professor");
-        student.setMonthlyFee(500.0);
+        student.setMonthlyFee(new BigDecimal("500.00"));
         student.setDueDate(15);
         student.setSchool(school);
         student.setTransport(transport);

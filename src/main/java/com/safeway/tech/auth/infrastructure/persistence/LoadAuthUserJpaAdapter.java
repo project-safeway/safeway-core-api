@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.Optional;
+import java.util.UUID;
 
 @Component
 @RequiredArgsConstructor
@@ -18,6 +19,14 @@ public class LoadAuthUserJpaAdapter implements LoadAuthUserPort {
     @Override
     public Optional<AuthUser> findByEmail(String email) {
         return userRepository.findByEmail(email)
+                .filter(User::isActive)
+                .map(this::toAuthUser);
+    }
+
+    @Override
+    public Optional<AuthUser> findById(UUID id) {
+        return userRepository.findById(id)
+                .filter(User::isActive)
                 .map(this::toAuthUser);
     }
 

@@ -3,14 +3,20 @@ package com.safeway.tech.service.services;
 import com.safeway.tech.api.dto.guardian.GuardianRequest;
 import com.safeway.tech.domain.models.Address;
 import com.safeway.tech.domain.models.Guardian;
+import com.safeway.tech.domain.models.GuardianStudent;
 import com.safeway.tech.domain.models.User;
 import com.safeway.tech.infra.exception.EntityNotFoundException;
 import com.safeway.tech.repository.GuardianRepository;
+import com.safeway.tech.repository.GuardianStudentRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -18,6 +24,7 @@ import java.util.UUID;
 public class GuardianService {
 
     private final GuardianRepository guardianRepository;
+    private final GuardianStudentRepository guardianStudentRepository;
     private final UserService userService;
     private final AddressService addressService;
     private final CurrentUserService currentUserService;
@@ -37,6 +44,28 @@ public class GuardianService {
 
     public List<Guardian> listByStudent(UUID studentId) {
         return guardianRepository.findByStudentIdAndTransportId(studentId, currentUserService.getCurrentTransportId());
+    }
+
+    public Map<UUID, List<Guardian>> listByStudentIds(Collection<UUID> studentIds) {
+        if (studentIds == null || studentIds.isEmpty()) {
+            return Map.of();
+        }
+        return listByStudentIdsForTransport(studentIds, currentUserService.getCurrentTransportId());
+    }
+
+    public Map<UUID, List<Guardian>> listByStudentIdsForTransport(Collection<UUID> studentIds, UUID transportId) {
+        if (studentIds == null || studentIds.isEmpty()) {
+            return Map.of();
+        }
+        List<GuardianStudent> links = guardianStudentRepository
+                .findActiveLinksWithGuardiansByStudentIdsAndTransportId(studentIds, transportId);
+        Map<UUID, List<Guardian>> guardiansByStudent = new LinkedHashMap<>();
+        for (GuardianStudent link : links) {
+            guardiansByStudent
+                    .computeIfAbsent(link.getStudent().getId(), ignored -> new ArrayList<>())
+                    .add(link.getGuardian());
+        }
+        return guardiansByStudent;
     }
 
     @Transactional
@@ -81,9 +110,10 @@ public class GuardianService {
         return guardianRepository.save(guardian);
     }
 
+    @Transactional
     public void deactivate(UUID id) {
         Guardian guardian = findById(id);
-        guardian.setActive(false);
+        guardian.markDeleted();
         guardianRepository.save(guardian);
     }
 

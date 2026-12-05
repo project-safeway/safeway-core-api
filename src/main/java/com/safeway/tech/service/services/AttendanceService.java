@@ -42,8 +42,8 @@ public class AttendanceService {
     private final AttendanceStudentRepository attendanceStudentRepository;
     private final VehicleLocationStore vehicleLocationStore;
 
-    @Value("${safeway.live-location.ttl-seconds:30}")
-    private long liveLocationTtlSeconds = 30L;
+    @Value("${safeway.live-location.ttl-seconds:120}")
+    private long liveLocationTtlSeconds = 120L;
 
     public Attendance findById(UUID id) {
         Attendance attendance = attendanceRepository.findById(id)

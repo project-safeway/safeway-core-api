@@ -32,23 +32,18 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 public class GuardianPortalService {
-
-    private static final double EARTH_RADIUS_METERS = 6_371_000.0;
-    private static final double URBAN_ROAD_FACTOR = 1.3;
-    private static final double DEFAULT_SPEED_KMH = 25.0;
-    private static final double MIN_LIVE_SPEED_KMH = 8.0;
-    private static final double MIN_EFFECTIVE_SPEED_KMH = 15.0;
-    private static final double MAX_EFFECTIVE_SPEED_KMH = 60.0;
 
     private final CurrentUserService currentUserService;
     private final UserService userService;
@@ -79,25 +74,184 @@ public class GuardianPortalService {
             todayAbsences.put(absence.getStudent().getId(), absence);
         }
 
+        Map<UUID, Attendance> activeAttendanceByStudent = resolveActiveAttendancesByStudent(studentIds);
+        Map<UUID, List<RouteStudent>> routeStudentsByRoute = new HashMap<>();
+        Map<UUID, Set<UUID>> markedStudentsByAttendance = new HashMap<>();
         Map<UUID, User> driverByTransport = new HashMap<>();
         return links.stream()
-                .map(link -> toStudentSummary(link, startOfDay, todayAbsences, driverByTransport))
+                .map(link -> toStudentSummary(
+                        link,
+                        startOfDay,
+                        todayAbsences,
+                        activeAttendanceByStudent,
+                        routeStudentsByRoute,
+                        markedStudentsByAttendance,
+                        driverByTransport))
                 .toList();
+    }
+
+    private Map<UUID, Attendance> resolveActiveAttendancesByStudent(List<UUID> studentIds) {
+        List<RouteStudent> routeLinks = routeStudentRepository.findActiveByStudentIds(studentIds);
+        if (routeLinks == null || routeLinks.isEmpty()) {
+            return Map.of();
+        }
+        List<UUID> routeIds = routeLinks.stream()
+                .map(RouteStudent::getRoute)
+                .filter(route -> route != null && route.getId() != null)
+                .map(route -> route.getId())
+                .distinct()
+                .toList();
+        if (routeIds.isEmpty()) {
+            return Map.of();
+        }
+        List<Attendance> activeAttendances = attendanceRepository.findByRouteIdInAndStatus(
+                routeIds, AttendanceStatusEnum.IN_PROGRESS);
+        if (activeAttendances == null || activeAttendances.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, Attendance> attendanceByRouteId = new HashMap<>();
+        for (Attendance attendance : activeAttendances) {
+            if (attendance.getRoute() != null && attendance.getRoute().getId() != null) {
+                attendanceByRouteId.putIfAbsent(attendance.getRoute().getId(), attendance);
+            }
+        }
+        Map<UUID, Attendance> activeByStudent = new HashMap<>();
+        for (RouteStudent rs : routeLinks) {
+            if (rs.getStudent() == null || rs.getRoute() == null) {
+                continue;
+            }
+            Attendance active = attendanceByRouteId.get(rs.getRoute().getId());
+            if (active != null) {
+                activeByStudent.putIfAbsent(rs.getStudent().getId(), active);
+            }
+        }
+        return activeByStudent;
     }
 
     private GuardianStudentSummaryResponse toStudentSummary(
             GuardianStudent link,
             LocalDateTime startOfDay,
             Map<UUID, StudentAbsence> todayAbsences,
+            Map<UUID, Attendance> activeAttendanceByStudent,
+            Map<UUID, List<RouteStudent>> routeStudentsByRoute,
+            Map<UUID, Set<UUID>> markedStudentsByAttendance,
             Map<UUID, User> driverByTransport) {
         Student student = link.getStudent();
         Transport transport = student.getTransport();
         User driver = resolveDriver(transport, driverByTransport);
         List<AttendanceStudent> todayRecords =
                 attendanceStudentRepository.findByStudentIdSinceOrderByDateDesc(student.getId(), startOfDay);
-        AttendanceStudent latestToday = todayRecords.isEmpty() ? null : todayRecords.get(0);
         StudentAbsence todayAbsence = todayAbsences.get(student.getId());
+        Attendance activeAttendance = activeAttendanceByStudent.get(student.getId());
 
+        TripContext trip = resolveTripContext(todayRecords, activeAttendance, todayAbsence);
+        TrackingEligibility eligibility = resolveTrackingEligibility(
+                student.getId(), activeAttendance, trip, routeStudentsByRoute, markedStudentsByAttendance);
+        GuardianLiveTrackingCalculator.LiveEtaInfo liveEta = eligibility.allowed()
+                ? computeLiveEta(link, transport, trip)
+                : GuardianLiveTrackingCalculator.LiveEtaInfo.EMPTY;
+
+        Address homeAddress = link.getGuardian() != null ? link.getGuardian().getAddress() : null;
+        Address schoolAddress = student.getSchool() != null ? student.getSchool().getAddress() : null;
+
+        return new GuardianStudentSummaryResponse(
+                student.getId(), student.getName(),
+                student.getSchool() != null ? student.getSchool().getName() : null,
+                student.getClassroom(), student.getMonthlyFee(), student.getDueDate(),
+                driver != null ? driver.getName() : null,
+                driver != null ? driver.getPrimaryPhoneNumber() : null,
+                driver != null ? driver.getPixKey() : null,
+                transport != null ? transport.getModel() : null,
+                transport != null ? transport.getLicensePlate() : null,
+                trip.todayStatus(), trip.attendanceStatus(), trip.routeName(), trip.updatedAt(),
+                todayAbsence != null,
+                todayAbsence != null ? todayAbsence.getId() : null,
+                todayAbsence != null ? todayAbsence.getReason() : null,
+                liveEta.latitude(), liveEta.longitude(),
+                liveEta.distanceMeters(), liveEta.etaMinutes(), liveEta.updatedAt(),
+                trip.routeType() != null ? trip.routeType().name() : null,
+                toCoordinate(homeAddress != null ? homeAddress.getLatitude() : null),
+                toCoordinate(homeAddress != null ? homeAddress.getLongitude() : null),
+                toCoordinate(schoolAddress != null ? schoolAddress.getLatitude() : null),
+                toCoordinate(schoolAddress != null ? schoolAddress.getLongitude() : null),
+                eligibility.allowed(),
+                eligibility.stopsBeforeStudent()
+        );
+    }
+
+    private TrackingEligibility resolveTrackingEligibility(
+            UUID studentId,
+            Attendance activeAttendance,
+            TripContext trip,
+            Map<UUID, List<RouteStudent>> routeStudentsByRoute,
+            Map<UUID, Set<UUID>> markedStudentsByAttendance) {
+        if (PresenceStatusEnum.DELIVERED.name().equals(trip.todayStatus())
+                || PresenceStatusEnum.ABSENT.name().equals(trip.todayStatus())) {
+            return new TrackingEligibility(false, null);
+        }
+        if (trip.attendanceStatus() != null
+                && !AttendanceStatusEnum.IN_PROGRESS.name().equals(trip.attendanceStatus())) {
+            return new TrackingEligibility(false, null);
+        }
+        if (PresenceStatusEnum.PRESENT.name().equals(trip.todayStatus())) {
+            return new TrackingEligibility(true, 0);
+        }
+        if (activeAttendance == null || activeAttendance.getRoute() == null) {
+            boolean activeByStatus = AttendanceStatusEnum.IN_PROGRESS.name().equals(trip.attendanceStatus());
+            return new TrackingEligibility(activeByStatus, activeByStatus ? 0 : null);
+        }
+
+        int stopsBefore = countPendingStopsBefore(
+                studentId, activeAttendance, routeStudentsByRoute, markedStudentsByAttendance);
+        return new TrackingEligibility(stopsBefore == 0, stopsBefore);
+    }
+
+    private int countPendingStopsBefore(
+            UUID studentId,
+            Attendance activeAttendance,
+            Map<UUID, List<RouteStudent>> routeStudentsByRoute,
+            Map<UUID, Set<UUID>> markedStudentsByAttendance) {
+        UUID routeId = activeAttendance.getRoute().getId();
+        List<RouteStudent> orderedStudents = routeStudentsByRoute.computeIfAbsent(routeId,
+                id -> GuardianLiveTrackingCalculator.sortActiveRouteStudents(routeStudentRepository.findByRouteId(id)));
+        Set<UUID> markedIds = markedStudentsByAttendance.computeIfAbsent(activeAttendance.getId(),
+                id -> GuardianLiveTrackingCalculator.extractMarkedStudentIds(
+                        attendanceStudentRepository.findByAttendanceId(id)));
+        return GuardianLiveTrackingCalculator.countPendingStopsBefore(studentId, orderedStudents, markedIds);
+    }
+
+    private record TrackingEligibility(boolean allowed, Integer stopsBeforeStudent) {
+    }
+
+    private TripContext resolveTripContext(
+            List<AttendanceStudent> todayRecords,
+            Attendance activeAttendance,
+            StudentAbsence todayAbsence) {
+        if (activeAttendance != null) {
+            AttendanceStudent activeRecord = todayRecords.stream()
+                    .filter(r -> r.getAttendance() != null
+                            && activeAttendance.getId().equals(r.getAttendance().getId()))
+                    .findFirst()
+                    .orElse(null);
+            String todayStatus = activeRecord != null
+                    ? activeRecord.getPresence().name()
+                    : (todayAbsence != null ? PresenceStatusEnum.ABSENT.name() : "WAITING");
+            String routeName = activeAttendance.getRoute() != null
+                    ? activeAttendance.getRoute().getName()
+                    : null;
+            RouteTypeEnum routeType = activeAttendance.getRoute() != null
+                    ? activeAttendance.getRoute().getRouteType()
+                    : null;
+            return new TripContext(
+                    activeAttendance.getId(),
+                    todayStatus,
+                    AttendanceStatusEnum.IN_PROGRESS.name(),
+                    routeName,
+                    routeType,
+                    activeRecord != null ? activeRecord.getDate() : null);
+        }
+
+        AttendanceStudent latestToday = todayRecords.isEmpty() ? null : todayRecords.get(0);
         String todayStatus = latestToday != null
                 ? latestToday.getPresence().name()
                 : (todayAbsence != null ? PresenceStatusEnum.ABSENT.name() : "WAITING");
@@ -110,26 +264,20 @@ public class GuardianPortalService {
         RouteTypeEnum routeType = latestToday != null && latestToday.getAttendance().getRoute() != null
                 ? latestToday.getAttendance().getRoute().getRouteType()
                 : null;
+        UUID attendanceId = latestToday != null && latestToday.getAttendance() != null
+                ? latestToday.getAttendance().getId()
+                : null;
+        return new TripContext(
+                attendanceId,
+                todayStatus,
+                attendanceStatus,
+                routeName,
+                routeType,
+                latestToday != null ? latestToday.getDate() : null);
+    }
 
-        LiveEtaInfo liveEta = computeLiveEta(link, transport, todayStatus, routeType);
-
-        return new GuardianStudentSummaryResponse(
-                student.getId(), student.getName(),
-                student.getSchool() != null ? student.getSchool().getName() : null,
-                student.getClassroom(), student.getMonthlyFee(), student.getDueDate(),
-                driver != null ? driver.getName() : null,
-                driver != null ? driver.getPrimaryPhoneNumber() : null,
-                driver != null ? driver.getPixKey() : null,
-                transport != null ? transport.getModel() : null,
-                transport != null ? transport.getLicensePlate() : null,
-                todayStatus, attendanceStatus, routeName,
-                latestToday != null ? latestToday.getDate() : null,
-                todayAbsence != null,
-                todayAbsence != null ? todayAbsence.getId() : null,
-                todayAbsence != null ? todayAbsence.getReason() : null,
-                liveEta.latitude(), liveEta.longitude(),
-                liveEta.distanceMeters(), liveEta.etaMinutes(), liveEta.updatedAt()
-        );
+    private static Double toCoordinate(BigDecimal value) {
+        return value != null ? value.doubleValue() : null;
     }
 
     private User resolveDriver(Transport transport, Map<UUID, User> driverByTransport) {
@@ -141,67 +289,39 @@ public class GuardianPortalService {
                         .orElse(null));
     }
 
-    private LiveEtaInfo computeLiveEta(
+    private GuardianLiveTrackingCalculator.LiveEtaInfo computeLiveEta(
             GuardianStudent link,
             Transport transport,
-            String todayStatus,
-            RouteTypeEnum routeType) {
+            TripContext trip) {
         if (transport == null
-                || PresenceStatusEnum.DELIVERED.name().equals(todayStatus)
-                || PresenceStatusEnum.ABSENT.name().equals(todayStatus)) {
-            return LiveEtaInfo.EMPTY;
+                || PresenceStatusEnum.DELIVERED.name().equals(trip.todayStatus())
+                || PresenceStatusEnum.ABSENT.name().equals(trip.todayStatus())) {
+            return GuardianLiveTrackingCalculator.LiveEtaInfo.EMPTY;
+        }
+        if (trip.attendanceStatus() != null
+                && !AttendanceStatusEnum.IN_PROGRESS.name().equals(trip.attendanceStatus())) {
+            return GuardianLiveTrackingCalculator.LiveEtaInfo.EMPTY;
         }
         VehicleLocationSnapshot snapshot = vehicleLocationStore.findByTransportId(transport.getId()).orElse(null);
         if (snapshot == null) {
-            return LiveEtaInfo.EMPTY;
+            return GuardianLiveTrackingCalculator.LiveEtaInfo.EMPTY;
         }
-
-        Address target = resolveEtaTargetAddress(link, todayStatus, routeType);
-        Integer distanceMeters = null;
-        Integer etaMinutes = null;
-        if (target != null && target.getLatitude() != null && target.getLongitude() != null) {
-            double rawMeters = haversineMeters(
-                    snapshot.latitude(), snapshot.longitude(),
-                    target.getLatitude().doubleValue(), target.getLongitude().doubleValue());
-            double roadMeters = rawMeters * URBAN_ROAD_FACTOR;
-            distanceMeters = (int) Math.round(roadMeters);
-            double speedKmh = snapshot.speedKmh() != null && snapshot.speedKmh() >= MIN_LIVE_SPEED_KMH
-                    ? Math.min(MAX_EFFECTIVE_SPEED_KMH, Math.max(MIN_EFFECTIVE_SPEED_KMH, snapshot.speedKmh()))
-                    : DEFAULT_SPEED_KMH;
-            etaMinutes = Math.max(1, (int) Math.round(((roadMeters / 1000.0) / speedKmh) * 60.0));
+        if (trip.attendanceId() != null
+                && snapshot.attendanceId() != null
+                && !trip.attendanceId().equals(snapshot.attendanceId())) {
+            return GuardianLiveTrackingCalculator.LiveEtaInfo.EMPTY;
         }
-
-        return new LiveEtaInfo(
-                snapshot.latitude(), snapshot.longitude(), distanceMeters, etaMinutes, snapshot.updatedAt());
+        return GuardianLiveTrackingCalculator.buildLiveEta(link, snapshot, trip.todayStatus(), trip.routeType());
     }
 
-    private Address resolveEtaTargetAddress(GuardianStudent link, String todayStatus, RouteTypeEnum routeType) {
-        boolean goingToSchool = PresenceStatusEnum.PRESENT.name().equals(todayStatus)
-                && routeType != RouteTypeEnum.FROM_SCHOOL;
-        if (goingToSchool && link.getStudent().getSchool() != null) {
-            return link.getStudent().getSchool().getAddress();
-        }
-        return link.getGuardian() != null ? link.getGuardian().getAddress() : null;
-    }
-
-    static double haversineMeters(double lat1, double lon1, double lat2, double lon2) {
-        double dLat = Math.toRadians(lat2 - lat1);
-        double dLon = Math.toRadians(lon2 - lon1);
-        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
-                + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
-                * Math.sin(dLon / 2) * Math.sin(dLon / 2);
-        double c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-        return EARTH_RADIUS_METERS * c;
-    }
-
-    private record LiveEtaInfo(
-            Double latitude,
-            Double longitude,
-            Integer distanceMeters,
-            Integer etaMinutes,
-            java.time.Instant updatedAt
+    private record TripContext(
+            UUID attendanceId,
+            String todayStatus,
+            String attendanceStatus,
+            String routeName,
+            RouteTypeEnum routeType,
+            LocalDateTime updatedAt
     ) {
-        static final LiveEtaInfo EMPTY = new LiveEtaInfo(null, null, null, null, null);
     }
 
     @Transactional(readOnly = true)

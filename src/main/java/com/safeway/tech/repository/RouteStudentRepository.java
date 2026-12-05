@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -39,4 +40,8 @@ public interface RouteStudentRepository extends JpaRepository<RouteStudent, UUID
 
     @Query("SELECT rs FROM RouteStudent rs WHERE rs.student.id = :studentId AND rs.active = true AND rs.route.active = true")
     List<RouteStudent> findActiveByStudentId(@Param("studentId") UUID studentId);
+
+    @Query("SELECT rs FROM RouteStudent rs JOIN FETCH rs.route "
+            + "WHERE rs.student.id IN :studentIds AND rs.active = true AND rs.route.active = true")
+    List<RouteStudent> findActiveByStudentIds(@Param("studentIds") Collection<UUID> studentIds);
 }

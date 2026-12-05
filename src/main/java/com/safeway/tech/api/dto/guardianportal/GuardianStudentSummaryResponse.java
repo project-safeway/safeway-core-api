@@ -28,6 +28,13 @@ public record GuardianStudentSummaryResponse(
         Double vanLongitude,
         Integer vanDistanceMeters,
         Integer vanEtaMinutes,
-        Instant vanUpdatedAt
+        Instant vanUpdatedAt,
+        String todayRouteType,
+        Double homeLatitude,
+        Double homeLongitude,
+        Double schoolLatitude,
+        Double schoolLongitude,
+        Boolean liveTrackingAllowed,
+        Integer stopsBeforeStudent
 ) {
 }

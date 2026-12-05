@@ -45,6 +45,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -97,6 +98,11 @@ class GuardianPortalServiceTest {
         route.setName("Manhã Ida");
         route.setRouteType(RouteTypeEnum.TO_SCHOOL);
 
+        Address homeAddr = new Address();
+        homeAddr.setLatitude(new BigDecimal("-23.548900"));
+        homeAddr.setLongitude(new BigDecimal("-46.638800"));
+        link.getGuardian().setAddress(homeAddr);
+
         Address schoolAddr = new Address();
         schoolAddr.setLatitude(new BigDecimal("-23.561414"));
         schoolAddr.setLongitude(new BigDecimal("-46.655881"));
@@ -138,6 +144,224 @@ class GuardianPortalServiceTest {
         assertEquals(-23.550520, item.vanLatitude());
         assertTrue(item.vanDistanceMeters() != null && item.vanDistanceMeters() > 2000);
         assertTrue(item.vanEtaMinutes() != null && item.vanEtaMinutes() >= 4);
+        assertEquals("TO_SCHOOL", item.todayRouteType());
+        assertEquals(-23.548900, item.homeLatitude());
+        assertEquals(-46.638800, item.homeLongitude());
+        assertEquals(-23.561414, item.schoolLatitude());
+        assertEquals(-46.655881, item.schoolLongitude());
+    }
+
+    @Test
+    void activeAfternoonTripOverridesFinishedMorningDeliveryAndTargetsSchoolThenHome() {
+        UUID guardianUserId = UUID.randomUUID();
+        Transport transport = transport(UUID.randomUUID());
+        Student student = student(UUID.randomUUID(), "Enzo Silva", transport);
+        GuardianStudent link = link(student);
+
+        Address homeAddr = new Address();
+        homeAddr.setLatitude(new BigDecimal("-23.540000"));
+        homeAddr.setLongitude(new BigDecimal("-46.630000"));
+        link.getGuardian().setAddress(homeAddr);
+
+        Address schoolAddr = new Address();
+        schoolAddr.setLatitude(new BigDecimal("-23.561414"));
+        schoolAddr.setLongitude(new BigDecimal("-46.655881"));
+        student.getSchool().setAddress(schoolAddr);
+
+        Route morningRoute = new Route();
+        morningRoute.setId(UUID.randomUUID());
+        morningRoute.setName("Manhã Ida");
+        morningRoute.setRouteType(RouteTypeEnum.TO_SCHOOL);
+
+        Attendance morningAttendance = new Attendance();
+        morningAttendance.setId(UUID.randomUUID());
+        morningAttendance.setRoute(morningRoute);
+        morningAttendance.setStatus(AttendanceStatusEnum.FINISHED);
+
+        AttendanceStudent morningDelivered = new AttendanceStudent();
+        morningDelivered.setAttendance(morningAttendance);
+        morningDelivered.setStudent(student);
+        morningDelivered.setPresence(PresenceStatusEnum.DELIVERED);
+        morningDelivered.setDate(LocalDateTime.now().minusHours(4));
+
+        Route afternoonRoute = new Route();
+        afternoonRoute.setId(UUID.randomUUID());
+        afternoonRoute.setName("Tarde Volta");
+        afternoonRoute.setRouteType(RouteTypeEnum.FROM_SCHOOL);
+
+        RouteStudent routeStudent = new RouteStudent();
+        routeStudent.setRoute(afternoonRoute);
+        routeStudent.setStudent(student);
+        routeStudent.setActive(true);
+
+        Attendance afternoonAttendance = new Attendance();
+        afternoonAttendance.setId(UUID.randomUUID());
+        afternoonAttendance.setRoute(afternoonRoute);
+        afternoonAttendance.setStatus(AttendanceStatusEnum.IN_PROGRESS);
+
+        VehicleLocationSnapshot vanNearSchool = new VehicleLocationSnapshot(
+                afternoonAttendance.getId(), -23.560000, -46.654000, 25.0, Instant.now());
+
+        when(currentUserService.getCurrentUserId()).thenReturn(guardianUserId);
+        when(guardianStudentRepository.findActiveLinksByGuardianUserId(guardianUserId)).thenReturn(List.of(link));
+        when(studentAbsenceRepository.findByStudentIdInAndAbsenceDateAndActiveTrue(
+                eq(List.of(student.getId())), any(LocalDate.class))).thenReturn(List.of());
+        when(routeStudentRepository.findActiveByStudentIds(List.of(student.getId())))
+                .thenReturn(List.of(routeStudent));
+        when(attendanceRepository.findByRouteIdInAndStatus(
+                List.of(afternoonRoute.getId()), AttendanceStatusEnum.IN_PROGRESS))
+                .thenReturn(List.of(afternoonAttendance));
+        when(attendanceStudentRepository.findByStudentIdSinceOrderByDateDesc(eq(student.getId()), any()))
+                .thenReturn(List.of(morningDelivered));
+        when(vehicleLocationStore.findByTransportId(transport.getId())).thenReturn(Optional.of(vanNearSchool));
+
+        GuardianStudentSummaryResponse waitingReturn = service.listMyStudents().get(0);
+        assertEquals("WAITING", waitingReturn.todayStatus());
+        assertEquals("IN_PROGRESS", waitingReturn.todayAttendanceStatus());
+        assertEquals("Tarde Volta", waitingReturn.todayRouteName());
+        assertEquals("FROM_SCHOOL", waitingReturn.todayRouteType());
+        assertEquals(-23.560000, waitingReturn.vanLatitude());
+        assertTrue(waitingReturn.vanDistanceMeters() != null && waitingReturn.vanDistanceMeters() < 600);
+
+        AttendanceStudent afternoonBoarded = new AttendanceStudent();
+        afternoonBoarded.setAttendance(afternoonAttendance);
+        afternoonBoarded.setStudent(student);
+        afternoonBoarded.setPresence(PresenceStatusEnum.PRESENT);
+        afternoonBoarded.setDate(LocalDateTime.now());
+        when(attendanceStudentRepository.findByStudentIdSinceOrderByDateDesc(eq(student.getId()), any()))
+                .thenReturn(List.of(afternoonBoarded, morningDelivered));
+
+        GuardianStudentSummaryResponse boardedReturn = service.listMyStudents().get(0);
+        assertEquals("PRESENT", boardedReturn.todayStatus());
+        assertEquals(-23.560000, boardedReturn.vanLatitude());
+        assertTrue(boardedReturn.vanDistanceMeters() != null && boardedReturn.vanDistanceMeters() > 2500);
+
+        afternoonBoarded.setPresence(PresenceStatusEnum.DELIVERED);
+        GuardianStudentSummaryResponse deliveredReturn = service.listMyStudents().get(0);
+        assertEquals("DELIVERED", deliveredReturn.todayStatus());
+        assertNull(deliveredReturn.vanLatitude());
+        assertNull(deliveredReturn.vanUpdatedAt());
+        assertEquals(Boolean.FALSE, deliveredReturn.liveTrackingAllowed());
+    }
+
+    @Test
+    void unlocksLiveMapOnlyWhenStudentIsNextForPickupAndKeepsItUntilDelivered() {
+        UUID guardianUserId = UUID.randomUUID();
+        Transport transport = transport(UUID.randomUUID());
+
+        Student ana = student(UUID.randomUUID(), "Ana Silva", transport);
+        Student bruno = student(UUID.randomUUID(), "Bruno Souza", transport);
+        Student carlos = student(UUID.randomUUID(), "Carlos Lima", transport);
+
+        Address addrAna = addressWithId("-23.541000", "-46.631000");
+        Address addrBruno = addressWithId("-23.545000", "-46.635000");
+        Address addrCarlos = addressWithId("-23.549000", "-46.639000");
+        Address schoolAddr = addressWithId("-23.561414", "-46.655881");
+        ana.getSchool().setAddress(schoolAddr);
+        bruno.getSchool().setAddress(schoolAddr);
+        carlos.getSchool().setAddress(schoolAddr);
+
+        GuardianStudent linkBruno = link(bruno);
+        linkBruno.getGuardian().setAddress(addrBruno);
+
+        Route route = new Route();
+        route.setId(UUID.randomUUID());
+        route.setName("Manhã Ida");
+        route.setRouteType(RouteTypeEnum.TO_SCHOOL);
+
+        RouteStudent rsAna = routeStudent(route, ana, addrAna, 1);
+        RouteStudent rsBruno = routeStudent(route, bruno, addrBruno, 2);
+        RouteStudent rsCarlos = routeStudent(route, carlos, addrCarlos, 3);
+
+        Attendance activeAttendance = new Attendance();
+        activeAttendance.setId(UUID.randomUUID());
+        activeAttendance.setRoute(route);
+        activeAttendance.setStatus(AttendanceStatusEnum.IN_PROGRESS);
+
+        VehicleLocationSnapshot vanPos = new VehicleLocationSnapshot(
+                activeAttendance.getId(), -23.540000, -46.630000, 28.0, Instant.now());
+
+        when(currentUserService.getCurrentUserId()).thenReturn(guardianUserId);
+        when(guardianStudentRepository.findActiveLinksByGuardianUserId(guardianUserId))
+                .thenReturn(List.of(linkBruno));
+        when(studentAbsenceRepository.findByStudentIdInAndAbsenceDateAndActiveTrue(
+                eq(List.of(bruno.getId())), any(LocalDate.class))).thenReturn(List.of());
+        when(routeStudentRepository.findActiveByStudentIds(List.of(bruno.getId())))
+                .thenReturn(List.of(rsBruno));
+        when(attendanceRepository.findByRouteIdInAndStatus(
+                List.of(route.getId()), AttendanceStatusEnum.IN_PROGRESS))
+                .thenReturn(List.of(activeAttendance));
+        when(routeStudentRepository.findByRouteId(route.getId()))
+                .thenReturn(List.of(rsCarlos, rsAna, rsBruno));
+        when(attendanceStudentRepository.findByStudentIdSinceOrderByDateDesc(eq(bruno.getId()), any()))
+                .thenReturn(List.of());
+        when(attendanceStudentRepository.findByAttendanceId(activeAttendance.getId()))
+                .thenReturn(List.of());
+
+        // 1) Ana ainda nao embarcou: Bruno (2o) NAO pode ver o mapa ainda
+        GuardianStudentSummaryResponse beforeAna = service.listMyStudents().get(0);
+        assertEquals("WAITING", beforeAna.todayStatus());
+        assertEquals(Boolean.FALSE, beforeAna.liveTrackingAllowed());
+        assertEquals(1, beforeAna.stopsBeforeStudent());
+        assertNull(beforeAna.vanLatitude());
+        assertNull(beforeAna.vanUpdatedAt());
+
+        // 2) Ana embarcou (PRESENT): agora Bruno eh o proximo -> mapa libera!
+        AttendanceStudent anaPresent = new AttendanceStudent();
+        anaPresent.setAttendance(activeAttendance);
+        anaPresent.setStudent(ana);
+        anaPresent.setPresence(PresenceStatusEnum.PRESENT);
+        when(attendanceStudentRepository.findByAttendanceId(activeAttendance.getId()))
+                .thenReturn(List.of(anaPresent));
+        when(vehicleLocationStore.findByTransportId(transport.getId()))
+                .thenReturn(Optional.of(vanPos));
+
+        GuardianStudentSummaryResponse brunoNext = service.listMyStudents().get(0);
+        assertEquals("WAITING", brunoNext.todayStatus());
+        assertEquals(Boolean.TRUE, brunoNext.liveTrackingAllowed());
+        assertEquals(0, brunoNext.stopsBeforeStudent());
+        assertEquals(-23.540000, brunoNext.vanLatitude());
+
+        // 3) Bruno embarcou (PRESENT): segue liberado ate a escola!
+        AttendanceStudent brunoPresent = new AttendanceStudent();
+        brunoPresent.setAttendance(activeAttendance);
+        brunoPresent.setStudent(bruno);
+        brunoPresent.setPresence(PresenceStatusEnum.PRESENT);
+        brunoPresent.setDate(LocalDateTime.now());
+        when(attendanceStudentRepository.findByStudentIdSinceOrderByDateDesc(eq(bruno.getId()), any()))
+                .thenReturn(List.of(brunoPresent));
+
+        GuardianStudentSummaryResponse brunoOnBoard = service.listMyStudents().get(0);
+        assertEquals("PRESENT", brunoOnBoard.todayStatus());
+        assertEquals(Boolean.TRUE, brunoOnBoard.liveTrackingAllowed());
+        assertEquals(-23.540000, brunoOnBoard.vanLatitude());
+
+        // 4) Bruno entregue (DELIVERED): mapa encerra!
+        brunoPresent.setPresence(PresenceStatusEnum.DELIVERED);
+        GuardianStudentSummaryResponse brunoDelivered = service.listMyStudents().get(0);
+        assertEquals("DELIVERED", brunoDelivered.todayStatus());
+        assertEquals(Boolean.FALSE, brunoDelivered.liveTrackingAllowed());
+        assertNull(brunoDelivered.vanLatitude());
+    }
+
+    private Address addressWithId(String lat, String lng) {
+        Address addr = new Address();
+        addr.setId(UUID.randomUUID());
+        addr.setLatitude(new BigDecimal(lat));
+        addr.setLongitude(new BigDecimal(lng));
+        return addr;
+    }
+
+    private RouteStudent routeStudent(Route route, Student student, Address address, int order) {
+        RouteStudent rs = new RouteStudent();
+        rs.setId(UUID.randomUUID());
+        rs.setRoute(route);
+        rs.setStudent(student);
+        rs.setAddress(address);
+        rs.setGeneralOrder(order);
+        rs.setBoardingOrder(order);
+        rs.setActive(true);
+        return rs;
     }
 
     @Test
